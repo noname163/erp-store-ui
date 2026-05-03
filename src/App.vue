@@ -1,47 +1,142 @@
 <script setup>
-import HelloWorld from './components/HelloWorld.vue'
-import TheWelcome from './components/TheWelcome.vue'
+import { computed, ref } from 'vue'
+import BaseButton from './components/BaseButton.vue'
+import IconSymbol from './components/IconSymbol.vue'
+import CustomerFormPage from './pages/CustomerFormPage.vue'
+import CustomersPage from './pages/CustomersPage.vue'
+import DeliveryAreasPage from './pages/DeliveryAreasPage.vue'
+import DeliveryPlanningPage from './pages/DeliveryPlanningPage.vue'
+import OrderPage from './pages/OrderPage.vue'
+import PricingPage from './pages/PricingPage.vue'
+import ProductsPage from './pages/ProductsPage.vue'
+import { systemPages } from './data/system'
+
+const activePageId = ref('customers')
+
+const pageComponents = {
+  customers: CustomersPage,
+  'customer-form': CustomerFormPage,
+  orders: OrderPage,
+  pricing: PricingPage,
+  'delivery-areas': DeliveryAreasPage,
+  'delivery-planning': DeliveryPlanningPage,
+  products: ProductsPage,
+}
+
+const activePage = computed(() => systemPages.find((page) => page.id === activePageId.value) || systemPages[0])
+const ActivePageComponent = computed(() => pageComponents[activePage.value.id])
+const visiblePages = computed(() => systemPages.filter((page) => !page.hidden))
+const mobilePages = computed(() =>
+  ['customers', 'products', 'orders', 'pricing', 'delivery-areas'].map((id) =>
+    systemPages.find((page) => page.id === id),
+  ),
+)
+
+function setPage(pageId) {
+  activePageId.value = pageId
+}
+
+function handlePageAction(action) {
+  if (action === 'open-customer-form') {
+    setPage('customer-form')
+  }
+
+  if (action === 'close-customer-form') {
+    setPage('customers')
+  }
+}
 </script>
 
 <template>
-  <header>
-    <img alt="Vue logo" class="logo" src="./assets/logo.svg" width="125" height="125" />
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <div class="sidebar__brand">
+        <span class="sidebar__title">Admin Panel</span>
+        <span class="sidebar__subtitle">Operations Manager</span>
+      </div>
 
-    <div class="wrapper">
-      <HelloWorld msg="You did it!" />
+      <nav class="sidebar__nav">
+        <button
+          v-for="item in visiblePages"
+          :key="item.id"
+          type="button"
+          class="sidebar__link"
+          :class="{ 'sidebar__link--active': activePageId === item.id }"
+          @click="setPage(item.id)"
+        >
+          <IconSymbol :name="item.icon" />
+          <span>{{ item.label }}</span>
+        </button>
+      </nav>
+
+      <div class="sidebar__footer">
+        <BaseButton variant="primary" full-width>Support Ticket</BaseButton>
+        <button class="sidebar__utility" type="button">
+          <IconSymbol name="help" size="18" />
+          Help Center
+        </button>
+        <button class="sidebar__utility" type="button">
+          <IconSymbol name="logout" size="18" />
+          Logout
+        </button>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar__left">
+          <IconSymbol class="topbar__menu" name="menu" />
+          <span class="topbar__brand">Nexus ERP</span>
+          <nav class="topbar__nav" aria-label="Workspace navigation">
+            <button
+              v-for="section in ['Directory', 'Sales', 'Operations', 'Inventory']"
+              :key="section"
+              type="button"
+              :class="{ 'topbar__nav-item--active': activePage.section === section }"
+            >
+              {{ section }}
+            </button>
+          </nav>
+        </div>
+
+        <div class="topbar__right">
+          <button class="icon-button" type="button" aria-label="Notifications">
+            <IconSymbol name="notifications" />
+          </button>
+          <button class="icon-button" type="button" aria-label="Applications">
+            <IconSymbol name="apps" />
+          </button>
+          <div class="profile">
+            <div class="profile__text">
+              <strong>Admin Manager</strong>
+              <span>ID: 94821</span>
+            </div>
+            <div class="avatar avatar--primary">AD</div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <component :is="ActivePageComponent" @open-customer-form="handlePageAction('open-customer-form')" @close="handlePageAction('close-customer-form')" />
+      </main>
     </div>
-  </header>
 
-  <main>
-    <TheWelcome />
-  </main>
+    <button class="floating-action" type="button" :aria-label="`Create on ${activePage.label}`">
+      <IconSymbol name="add" size="32" />
+    </button>
+
+    <nav class="mobile-nav" aria-label="Mobile navigation">
+      <button
+        v-for="item in mobilePages"
+        :key="item.id"
+        type="button"
+        class="mobile-nav__link"
+        :class="{ 'mobile-nav__link--active': activePageId === item.id }"
+        @click="setPage(item.id)"
+      >
+        <IconSymbol :name="item.mobileIcon || item.icon" />
+        <span>{{ item.label.replace('Delivery Areas', 'Delivery') }}</span>
+      </button>
+    </nav>
+  </div>
 </template>
-
-<style scoped>
-header {
-  line-height: 1.5;
-}
-
-.logo {
-  display: block;
-  margin: 0 auto 2rem;
-}
-
-@media (min-width: 1024px) {
-  header {
-    display: flex;
-    place-items: center;
-    padding-right: calc(var(--section-gap) / 2);
-  }
-
-  .logo {
-    margin: 0 2rem 0 0;
-  }
-
-  header .wrapper {
-    display: flex;
-    place-items: flex-start;
-    flex-wrap: wrap;
-  }
-}
-</style>
