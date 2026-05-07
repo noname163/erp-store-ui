@@ -8,6 +8,10 @@ defineProps({
     type: Array,
     required: true,
   },
+  total: {
+    type: Number,
+    default: 0,
+  },
 })
 </script>
 
@@ -63,7 +67,7 @@ defineProps({
     <footer class="table-card__footer">
       <p>
         Showing <strong>{{ customers.length ? 1 : 0 }}</strong> to
-        <strong>{{ customers.length }}</strong> of <strong>128</strong> customers
+        <strong>{{ customers.length }}</strong> of <strong>{{ total || customers.length }}</strong> customers
       </p>
       <div class="pagination" aria-label="Pagination">
         <BaseButton variant="ghost" icon="chevron_left" aria-label="Previous page" />

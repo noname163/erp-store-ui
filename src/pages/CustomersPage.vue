@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import BaseInput from '../components/BaseInput.vue'
 import BaseSelect from '../components/BaseSelect.vue'
 import CustomerMobileCard from '../components/CustomerMobileCard.vue'
@@ -7,7 +7,8 @@ import CustomerTable from '../components/CustomerTable.vue'
 import IconSymbol from '../components/IconSymbol.vue'
 import KpiCard from '../components/KpiCard.vue'
 import PageHeader from '../components/PageHeader.vue'
-import { customers, kpis, quickFilters, regionOptions, statusOptions } from '../data/customers'
+import { kpis, quickFilters, regionOptions, statusOptions } from '../data/customers'
+import { customerApi } from '../services/storeApi'
 
 const emit = defineEmits(['open-customer-form'])
 
@@ -15,11 +16,76 @@ const query = ref('')
 const status = ref('')
 const region = ref('')
 const activeQuickFilter = ref('all')
+const customers = ref([])
+const totalCustomers = ref(0)
+const isLoading = ref(false)
+const errorMessage = ref('')
+
+let searchTimer
+
+function getInitials(name = '') {
+  return (
+    name
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase() || 'CU'
+  )
+}
+
+function normalizeStatus(statusValue = 'active') {
+  const normalized = statusValue.toLowerCase()
+  return normalized === 'review' || normalized === 'inactive' ? normalized : 'active'
+}
+
+function mapCustomer(customer, index) {
+  return {
+    id: customer.id,
+    code: customer.customerCode,
+    name: customer.customerName,
+    email: customer.email || 'No email',
+    phone: customer.phone || 'No phone',
+    status: normalizeStatus(customer.status),
+    createdAt: customer.paymentTerms || 'Stored customer',
+    region: '',
+    initials: getInitials(customer.customerName),
+    volume: customer.debtLimit ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(customer.debtLimit) : '$0.00',
+    volumeValue: Number(customer.debtLimit || 0),
+    avatarClass: ['avatar--blue', 'avatar--slate', 'avatar--amber', 'avatar--teal'][index % 4],
+  }
+}
+
+async function loadCustomers() {
+  isLoading.value = true
+  errorMessage.value = ''
+
+  try {
+    const response = await customerApi.list({
+      keyword: query.value.trim(),
+      status: status.value,
+      page: 0,
+      size: 25,
+      sort: ['customerName,asc'],
+    })
+
+    const records = response?.content || []
+    customers.value = records.map(mapCustomer)
+    totalCustomers.value = response?.totalElements ?? records.length
+  } catch (error) {
+    errorMessage.value = error.message
+    customers.value = []
+    totalCustomers.value = 0
+  } finally {
+    isLoading.value = false
+  }
+}
 
 const filteredCustomers = computed(() => {
   const search = query.value.trim().toLowerCase()
 
-  return customers.filter((customer) => {
+  return customers.value.filter((customer) => {
     const quickFilterMatch =
       activeQuickFilter.value === 'all' ||
       (activeQuickFilter.value === 'high-value' && customer.volumeValue >= 50000) ||
@@ -35,6 +101,13 @@ const filteredCustomers = computed(() => {
     return quickFilterMatch && statusMatch && regionMatch && searchMatch
   })
 })
+
+watch([query, status], () => {
+  window.clearTimeout(searchTimer)
+  searchTimer = window.setTimeout(loadCustomers, 300)
+})
+
+onMounted(loadCustomers)
 </script>
 
 <template>
@@ -78,7 +151,10 @@ const filteredCustomers = computed(() => {
     </button>
   </section>
 
-  <CustomerTable class="desktop-table" :customers="filteredCustomers" />
+  <p v-if="isLoading" class="feedback-message">Loading customers...</p>
+  <p v-else-if="errorMessage" class="feedback-message feedback-message--error">{{ errorMessage }}</p>
+
+  <CustomerTable class="desktop-table" :customers="filteredCustomers" :total="totalCustomers" />
 
   <section class="mobile-list" aria-label="Customer records">
     <CustomerMobileCard v-for="customer in filteredCustomers" :key="customer.code" :customer="customer" />

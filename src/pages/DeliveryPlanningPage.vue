@@ -1,9 +1,10 @@
 <script setup>
+import { computed, onMounted, ref, watch } from 'vue'
 import BaseButton from '../components/BaseButton.vue'
 import DataTable from '../components/DataTable.vue'
 import FormField from '../components/FormField.vue'
 import PageHeader from '../components/PageHeader.vue'
-import { customerAllocations, loadPlan, selectOptions } from '../data/system'
+import { customerApi, deliveryApi, productApi, vehicleApi } from '../services/storeApi'
 
 const loadColumns = [
   { key: 'product', label: 'Product', type: 'strong' },
@@ -15,10 +16,281 @@ const loadColumns = [
 const allocationColumns = [
   { key: 'customer', label: 'Customer', type: 'strong' },
   { key: 'product', label: 'Product' },
-  { key: 'qty', label: 'Qty', align: 'right' },
-  { key: 'expectedPrice', label: 'Exp. Price', align: 'right' },
-  { key: 'expectedAmount', label: 'Exp. Amount', align: 'right' },
+  { key: 'allocatedQuantity', label: 'Qty', align: 'right' },
+  { key: 'expectedUnitPrice', label: 'Exp. Price', align: 'right' },
+  { key: 'expectedCollectionAmount', label: 'Exp. Amount', align: 'right' },
+  { key: 'actions', label: 'Action', type: 'actions', align: 'center' },
 ]
+
+const isSaving = ref(false)
+const errorMessage = ref('')
+const successMessage = ref('')
+const customerOptions = ref([{ value: '', label: 'Select Customer...' }])
+const productOptions = ref([{ value: '', label: 'Select Product...' }])
+const vehicleOptions = ref([{ value: '', label: 'Select Vehicle...' }])
+const productsById = ref({})
+
+const deliveryForm = ref({
+  deliveryCode: '',
+  deliveryDate: new Date().toISOString().slice(0, 10),
+  areaId: '',
+  vehicleId: '',
+  driverCode: '',
+  supportStaffCode: '',
+  status: 'PLANNED',
+  routeName: '',
+  destinationNote: '',
+  note: '',
+})
+
+const loadPlanForm = ref({
+  productId: '',
+  plannedLoadQuantity: '1',
+  note: '',
+})
+
+const allocationForm = ref({
+  customerId: '',
+  orderId: '',
+  orderItemId: '',
+  productId: '',
+  allocatedQuantity: '1',
+  expectedUnitPrice: '0',
+  pricingSource: '',
+  pricingRuleId: '',
+  expectedCollectionAmount: '',
+  note: '',
+})
+
+const loadPlans = ref([])
+const allocations = ref([])
+
+const plannedUnits = computed(() =>
+  loadPlans.value.reduce((total, item) => total + Number(item.plannedLoadQuantity || 0), 0),
+)
+const expectedRevenue = computed(() => {
+  const amount = allocations.value.reduce((total, allocation) => total + Number(allocation.expectedCollectionAmount || 0), 0)
+
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(amount || 0))
+})
+
+function toOptionalNumber(value) {
+  return value === '' || value === null || value === undefined ? undefined : Number(value)
+}
+
+function normalizeCollection(response) {
+  if (Array.isArray(response)) return response
+  return response?.content || response?.data || response?.items || []
+}
+
+function getProductName(product) {
+  return product.productName || product.name || product.productCode || product.code || `Product ${product.id}`
+}
+
+function getCustomerName(customer) {
+  return customer.customerName || customer.name || customer.customerCode || customer.code || `Customer ${customer.id}`
+}
+
+function getVehicleName(vehicle) {
+  return vehicle.vehicleName || vehicle.plateNumber || vehicle.vehicleCode || `Vehicle ${vehicle.id}`
+}
+
+function parseMoney(value) {
+  if (value === null || value === undefined || value === '') return 0
+  return Number(String(value).replace(/[^0-9.-]/g, '')) || 0
+}
+
+function getProductPrice(productId) {
+  const product = productsById.value[productId]
+  return parseMoney(product?.basePrice ?? product?.unitPrice ?? product?.price ?? product?.sellingPrice)
+}
+
+async function loadCustomers() {
+  const response = await customerApi.list({ page: 0, size: 100, sort: ['customerName,asc'] })
+  customerOptions.value = [
+    { value: '', label: 'Select Customer...' },
+    ...normalizeCollection(response).map((customer) => ({
+      value: String(customer.id),
+      label: `${getCustomerName(customer)}${customer.customerCode ? ` (${customer.customerCode})` : ''}`,
+    })),
+  ]
+}
+
+async function loadProducts() {
+  const response = await productApi.list({ page: 0, size: 100, sort: ['productName,asc'] })
+  const products = normalizeCollection(response)
+
+  productsById.value = products.reduce((index, product) => {
+    index[String(product.id)] = product
+    return index
+  }, {})
+
+  productOptions.value = [
+    { value: '', label: 'Select Product...' },
+    ...products.map((product) => ({
+      value: String(product.id),
+      label: `${getProductName(product)}${product.productCode || product.code ? ` (${product.productCode || product.code})` : ''}`,
+    })),
+  ]
+}
+
+async function loadVehicles() {
+  const response = await vehicleApi.list({ page: 0, size: 100, sort: ['vehicleName,asc'] })
+  vehicleOptions.value = [
+    { value: '', label: 'Select Vehicle...' },
+    ...normalizeCollection(response).map((vehicle) => ({
+      value: String(vehicle.id),
+      label: `${getVehicleName(vehicle)}${vehicle.plateNumber ? ` (${vehicle.plateNumber})` : ''}`,
+    })),
+  ]
+}
+
+function getOptionLabel(options, value) {
+  return options.find((option) => option.value === String(value))?.label || value
+}
+
+function resetLoadPlanForm() {
+  loadPlanForm.value = {
+    productId: '',
+    plannedLoadQuantity: '1',
+    note: '',
+  }
+}
+
+function resetAllocationForm() {
+  allocationForm.value = {
+    customerId: '',
+    orderId: '',
+    orderItemId: '',
+    productId: '',
+    allocatedQuantity: '1',
+    expectedUnitPrice: '0',
+    pricingSource: '',
+    pricingRuleId: '',
+    expectedCollectionAmount: '',
+    note: '',
+  }
+}
+
+function addProductLoad() {
+  errorMessage.value = ''
+  successMessage.value = ''
+
+  if (!loadPlanForm.value.productId) {
+    errorMessage.value = 'Select a product before adding it to the load plan.'
+    return
+  }
+
+  loadPlans.value.push({
+    id: `load-${Date.now()}-${loadPlanForm.value.productId}`,
+    productId: loadPlanForm.value.productId,
+    product: getOptionLabel(productOptions.value, loadPlanForm.value.productId),
+    plannedLoadQuantity: loadPlanForm.value.plannedLoadQuantity,
+    plannedQty: loadPlanForm.value.plannedLoadQuantity,
+    actualLoaded: '-',
+    note: loadPlanForm.value.note,
+  })
+  resetLoadPlanForm()
+}
+
+function addAllocation() {
+  errorMessage.value = ''
+  successMessage.value = ''
+
+  if (!allocationForm.value.customerId || !allocationForm.value.productId) {
+    errorMessage.value = 'Select a customer and product before adding an allocation.'
+    return
+  }
+
+  const expectedCollectionAmount =
+    allocationForm.value.expectedCollectionAmount ||
+    Number(allocationForm.value.allocatedQuantity || 0) * Number(allocationForm.value.expectedUnitPrice || 0)
+
+  allocations.value.push({
+    id: `allocation-${Date.now()}-${allocationForm.value.customerId}-${allocationForm.value.productId}`,
+    customerId: allocationForm.value.customerId,
+    customer: getOptionLabel(customerOptions.value, allocationForm.value.customerId),
+    orderId: allocationForm.value.orderId,
+    orderItemId: allocationForm.value.orderItemId,
+    productId: allocationForm.value.productId,
+    product: getOptionLabel(productOptions.value, allocationForm.value.productId),
+    allocatedQuantity: allocationForm.value.allocatedQuantity,
+    expectedUnitPrice: allocationForm.value.expectedUnitPrice,
+    pricingSource: allocationForm.value.pricingSource,
+    pricingRuleId: allocationForm.value.pricingRuleId,
+    expectedCollectionAmount,
+    note: allocationForm.value.note,
+  })
+  resetAllocationForm()
+}
+
+function removeLoadPlan(row) {
+  loadPlans.value = loadPlans.value.filter((item) => item.id !== row.id)
+}
+
+function removeAllocation(row) {
+  allocations.value = allocations.value.filter((item) => item.id !== row.id)
+}
+
+async function submitDelivery() {
+  isSaving.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+
+  try {
+    await deliveryApi.create({
+      deliveryCode: deliveryForm.value.deliveryCode.trim(),
+      deliveryDate: deliveryForm.value.deliveryDate,
+      areaId: toOptionalNumber(deliveryForm.value.areaId),
+      vehicleId: Number(deliveryForm.value.vehicleId),
+      driverCode: deliveryForm.value.driverCode,
+      supportStaffCode: deliveryForm.value.supportStaffCode || undefined,
+      status: deliveryForm.value.status || undefined,
+      routeName: deliveryForm.value.routeName || undefined,
+      destinationNote: deliveryForm.value.destinationNote || undefined,
+      note: deliveryForm.value.note || undefined,
+      loadPlans: loadPlans.value.map((item) => ({
+        productId: Number(item.productId),
+        plannedLoadQuantity: Number(item.plannedLoadQuantity),
+        note: item.note || undefined,
+      })),
+      allocations: allocations.value.map((allocation) => ({
+        customerId: Number(allocation.customerId),
+        orderId: toOptionalNumber(allocation.orderId),
+        orderItemId: toOptionalNumber(allocation.orderItemId),
+        productId: Number(allocation.productId),
+        allocatedQuantity: Number(allocation.allocatedQuantity),
+        expectedUnitPrice: Number(allocation.expectedUnitPrice),
+        pricingSource: allocation.pricingSource || undefined,
+        pricingRuleId: toOptionalNumber(allocation.pricingRuleId),
+        expectedCollectionAmount: toOptionalNumber(allocation.expectedCollectionAmount),
+        note: allocation.note || undefined,
+      })),
+    })
+    successMessage.value = 'Delivery plan dispatched.'
+  } catch (error) {
+    errorMessage.value = error.message
+  } finally {
+    isSaving.value = false
+  }
+}
+
+watch(
+  () => allocationForm.value.productId,
+  (productId) => {
+    if (!productId) return
+    const price = getProductPrice(productId)
+    if (price) allocationForm.value.expectedUnitPrice = String(price)
+  },
+)
+
+onMounted(async () => {
+  try {
+    await Promise.all([loadCustomers(), loadProducts(), loadVehicles()])
+  } catch (error) {
+    errorMessage.value = error.message
+  }
+})
 </script>
 
 <template>
@@ -27,47 +299,73 @@ const allocationColumns = [
     description="Plan vehicle loads and customer allocations for delivery execution."
     :actions="[
       { label: 'Save Plan', variant: 'secondary', icon: 'save' },
-      { label: 'Dispatch', variant: 'primary', icon: 'local_shipping' },
+      { id: 'dispatch', label: isSaving ? 'Dispatching...' : 'Dispatch', variant: 'primary', icon: 'local_shipping' },
     ]"
+    @action="(action) => action.id === 'dispatch' && submitDelivery()"
   />
+
+  <p v-if="errorMessage" class="feedback-message feedback-message--error">{{ errorMessage }}</p>
+  <p v-else-if="successMessage" class="feedback-message feedback-message--success">{{ successMessage }}</p>
 
   <section class="form-layout form-layout--wide">
     <div class="stack">
       <article class="panel">
         <div class="form-grid">
-          <FormField label="Delivery Date" type="date" model-value="2024-11-12" />
-          <FormField label="Vehicle" type="select" :options="selectOptions.vehicle" />
-          <FormField label="Driver" type="select" :options="selectOptions.driver" />
-          <FormField label="Delivery Area" type="select" :options="[{ value: 'nw', label: 'Northwest District (NW-10)' }, { value: 'dt', label: 'Downtown Core (DT-01)' }]" />
+          <FormField v-model="deliveryForm.deliveryCode" label="Delivery Code" placeholder="DLV-2026-001" />
+          <FormField v-model="deliveryForm.deliveryDate" label="Delivery Date" type="date" />
+          <FormField v-model="deliveryForm.vehicleId" label="Vehicle" type="select" :options="vehicleOptions" />
+          <FormField v-model="deliveryForm.driverCode" label="Driver Code" placeholder="DRV-001" />
+          <FormField v-model="deliveryForm.areaId" label="Delivery Area ID" type="number" placeholder="10" />
+          <FormField v-model="deliveryForm.routeName" label="Route Name" placeholder="Northwest District" />
         </div>
       </article>
 
       <article class="panel">
         <div class="panel__header">
           <h2>Product Load Plan</h2>
-          <BaseButton variant="secondary" icon="add">Add Product</BaseButton>
+          <BaseButton variant="secondary" icon="add" @click="addProductLoad">Add Product</BaseButton>
         </div>
-        <DataTable :columns="loadColumns" :rows="loadPlan" />
+        <div class="form-grid">
+          <FormField v-model="loadPlanForm.productId" label="Product" type="select" :options="productOptions" />
+          <FormField v-model="loadPlanForm.plannedLoadQuantity" label="Planned Quantity" type="number" placeholder="120" />
+        </div>
+        <DataTable
+          :columns="loadColumns"
+          :rows="loadPlans"
+          :row-actions="[{ name: 'remove', icon: 'delete', label: 'Remove' }]"
+          @row-action="({ row }) => removeLoadPlan(row)"
+        />
       </article>
 
       <article class="panel">
         <div class="panel__header">
           <h2>Customer Allocation</h2>
-          <BaseButton variant="secondary" icon="add">Add Allocation</BaseButton>
+          <BaseButton variant="secondary" icon="add" @click="addAllocation">Add Location</BaseButton>
         </div>
-        <DataTable :columns="allocationColumns" :rows="customerAllocations" />
+        <div class="form-grid">
+          <FormField v-model="allocationForm.customerId" label="Customer" type="select" :options="customerOptions" />
+          <FormField v-model="allocationForm.productId" label="Product" type="select" :options="productOptions" />
+          <FormField v-model="allocationForm.allocatedQuantity" label="Allocated Quantity" type="number" placeholder="24" />
+          <FormField v-model="allocationForm.expectedUnitPrice" label="Expected Unit Price" type="number" placeholder="249.99" />
+        </div>
+        <DataTable
+          :columns="allocationColumns"
+          :rows="allocations"
+          :row-actions="[{ name: 'remove', icon: 'delete', label: 'Remove' }]"
+          @row-action="({ row }) => removeAllocation(row)"
+        />
       </article>
     </div>
 
     <aside class="summary-card">
       <h2>Plan Summary</h2>
       <dl>
-        <div><dt>Vehicle</dt><dd>VH-402</dd></div>
-        <div><dt>Stops</dt><dd>18</dd></div>
-        <div><dt>Planned Units</dt><dd>274</dd></div>
-        <div class="summary-card__total"><dt>Expected Revenue</dt><dd>$28,450</dd></div>
+        <div><dt>Vehicle ID</dt><dd>{{ deliveryForm.vehicleId || '-' }}</dd></div>
+        <div><dt>Allocations</dt><dd>{{ allocations.length }}</dd></div>
+        <div><dt>Planned Units</dt><dd>{{ plannedUnits }}</dd></div>
+        <div class="summary-card__total"><dt>Expected Revenue</dt><dd>{{ expectedRevenue }}</dd></div>
       </dl>
-      <BaseButton variant="primary" icon="route" full-width>Optimize Route</BaseButton>
+      <BaseButton variant="primary" icon="route" full-width @click="submitDelivery">Optimize Route</BaseButton>
     </aside>
   </section>
 </template>
