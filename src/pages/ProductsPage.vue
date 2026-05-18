@@ -8,7 +8,7 @@ import DataTable from '../components/DataTable.vue'
 import FormField from '../components/FormField.vue'
 import PageHeader from '../components/PageHeader.vue'
 import RecordCard from '../components/RecordCard.vue'
-import { materialPurchaseApi, productApi } from '../services/storeApi'
+import { categoryApi, materialPurchaseApi, productApi } from '../services/storeApi'
 
 const columns = [
   { key: 'code', label: 'Product Code', type: 'code' },
@@ -25,33 +25,37 @@ const productActions = [
   { name: 'history', icon: 'history', label: 'View price history' },
 ]
 
+const unitOptions = [
+  { value: '', label: 'Select Unit...' },
+  { value: 'Piece', label: 'Piece' },
+  { value: 'Pack', label: 'Pack' },
+  { value: 'Box', label: 'Box' },
+  { value: 'Set', label: 'Set' },
+  { value: 'Kilogram', label: 'Kilogram' },
+  { value: 'Gram', label: 'Gram' },
+  { value: 'Liter', label: 'Liter' },
+  { value: 'Milliliter', label: 'Milliliter' },
+  { value: 'Meter', label: 'Meter' },
+  { value: 'Roll', label: 'Roll' },
+]
+
 const isEditDrawerOpen = ref(false)
 const isHistoryModalOpen = ref(false)
 const products = ref([])
+const categoryOptions = ref([{ value: '', label: 'Select Category...' }])
 const selectedProduct = ref(null)
 const isLoading = ref(false)
 const errorMessage = ref('')
 const isSavingProduct = ref(false)
-const isRecordingPurchase = ref(false)
 const isLoadingPrices = ref(false)
-const purchaseError = ref('')
-const purchaseMessage = ref('')
 const priceHistory = ref([])
 const productForm = ref({
   productCode: '',
   productName: '',
   basePrice: '',
   unit: '',
-  category: '',
+  categoryId: '',
   status: 'ACTIVE',
-})
-const purchaseForm = ref({
-  materialId: '',
-  purchaseDate: new Date().toISOString().slice(0, 10),
-  quantity: '1',
-  unitCost: '0',
-  supplierName: '',
-  note: '',
 })
 
 const productSubtitle = computed(() =>
@@ -66,17 +70,38 @@ function normalizeStatus(statusValue = 'active') {
   return ['inactive', 'review'].includes(String(statusValue).toLowerCase()) ? String(statusValue).toLowerCase() : 'active'
 }
 
+function getCategoryName(product) {
+  return product.categoryName || product.category?.categoryName || product.category || '-'
+}
+
 function mapProduct(product) {
   return {
     id: product.id,
     code: product.productCode,
     name: product.productName,
-    category: product.category || product.unit || '-',
+    category: getCategoryName(product),
     basePrice: product.basePrice ? `$${product.basePrice}` : '-',
     status: normalizeStatus(product.status),
     stock: product.unit || '-',
     raw: product,
   }
+}
+
+async function loadCategories() {
+  const response = await categoryApi.list({
+    status: 'ACTIVE',
+    page: 0,
+    size: 100,
+    sort: ['categoryName,asc'],
+  })
+console.log('Loaded categories:', response)
+  categoryOptions.value = [
+    { value: '', label: 'Select Category...' },
+    ...(response?.content || []).map((category) => ({
+      value: category.id,
+      label: `${category.categoryName} (${category.categoryCode})`,
+    })),
+  ]
 }
 
 async function loadProducts() {
@@ -114,7 +139,7 @@ function openEditDrawer(product) {
     productName: product.name || '',
     basePrice: product.raw?.basePrice === undefined || product.raw?.basePrice === null ? '' : String(product.raw.basePrice),
     unit: product.raw?.unit || '',
-    category: product.raw?.category || '',
+    categoryId: product.raw?.categoryId || product.raw?.category?.id || '',
     status: product.raw?.status || 'ACTIVE',
   }
   isEditDrawerOpen.value = true
@@ -136,28 +161,6 @@ function handleProductAction({ action, row }) {
   }
 }
 
-async function recordMaterialPurchase() {
-  isRecordingPurchase.value = true
-  purchaseError.value = ''
-  purchaseMessage.value = ''
-
-  try {
-    const purchase = await materialPurchaseApi.create(Number(purchaseForm.value.materialId), {
-      purchaseDate: purchaseForm.value.purchaseDate,
-      quantity: Number(purchaseForm.value.quantity),
-      unitCost: Number(purchaseForm.value.unitCost),
-      supplierName: purchaseForm.value.supplierName.trim() || undefined,
-      note: purchaseForm.value.note.trim() || undefined,
-    })
-
-    purchaseMessage.value = `Purchase recorded${purchase?.totalAmount ? `: $${purchase.totalAmount}` : '.'}`
-  } catch (error) {
-    purchaseError.value = error.message
-  } finally {
-    isRecordingPurchase.value = false
-  }
-}
-
 async function saveProduct() {
   isSavingProduct.value = true
   errorMessage.value = ''
@@ -166,7 +169,7 @@ async function saveProduct() {
     const payload = {
       productName: productForm.value.productName.trim(),
       unit: productForm.value.unit.trim() || undefined,
-      category: productForm.value.category.trim() || undefined,
+      categoryId: productForm.value.categoryId.trim() || undefined,
       status: productForm.value.status || undefined,
       basePrice: productForm.value.basePrice === '' ? undefined : Number(productForm.value.basePrice),
     }
@@ -203,7 +206,13 @@ async function loadPriceHistory(productId) {
   }
 }
 
-onMounted(loadProducts)
+onMounted(async () => {
+  try {
+    await Promise.all([loadProducts(), loadCategories()])
+  } catch (error) {
+    errorMessage.value = error.message
+  }
+})
 </script>
 
 <template>
@@ -261,33 +270,17 @@ onMounted(loadProducts)
       <FormField v-model="productForm.productCode" label="Product Code" :invalid="Boolean(selectedProduct?.id)" />
       <FormField v-model="productForm.basePrice" label="Base Price" type="number" :invalid="Boolean(selectedProduct?.id)" />
       <FormField
-        v-model="productForm.category"
+        v-model="productForm.categoryId"
         label="Category"
-        placeholder="Category"
+        type="select"
+        :options="categoryOptions"
       />
-      <FormField v-model="productForm.unit" label="Unit" placeholder="pcs" />
+      <FormField v-model="productForm.unit" label="Unit" type="select" :options="unitOptions" />
     </div>
 
     <div class="drawer-info">
       <span class="drawer-info__icon">i</span>
       <p>Changing the base price will automatically create a log in the Price History for audit compliance.</p>
-    </div>
-
-    <div class="drawer-section">
-      <h3>Material Purchase</h3>
-      <div class="form-grid form-grid--single">
-        <FormField v-model="purchaseForm.materialId" label="Material ID" type="number" placeholder="1001" />
-        <FormField v-model="purchaseForm.purchaseDate" label="Purchase Date" type="date" />
-        <FormField v-model="purchaseForm.quantity" label="Quantity" type="number" placeholder="10" />
-        <FormField v-model="purchaseForm.unitCost" label="Unit Cost" type="number" placeholder="25.50" />
-        <FormField v-model="purchaseForm.supplierName" label="Supplier" placeholder="Acme Supply" />
-        <FormField v-model="purchaseForm.note" label="Note" type="textarea" placeholder="Purchase notes..." />
-      </div>
-      <p v-if="purchaseError" class="feedback-message feedback-message--error">{{ purchaseError }}</p>
-      <p v-else-if="purchaseMessage" class="feedback-message feedback-message--success">{{ purchaseMessage }}</p>
-      <BaseButton variant="secondary" icon="add" full-width @click="recordMaterialPurchase">
-        {{ isRecordingPurchase ? 'Recording...' : 'Record Purchase' }}
-      </BaseButton>
     </div>
 
     <template #footer>

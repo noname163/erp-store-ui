@@ -13,6 +13,8 @@ export const systemPages = [
   { id: 'delivery-areas', label: 'Delivery Areas', icon: 'map', mobileIcon: 'route', section: 'Operations' },
   { id: 'delivery-planning', label: 'Delivery Planning', icon: 'local_shipping', mobileIcon: 'local_shipping', section: 'Operations' },
   { id: 'products', label: 'Products', icon: 'inventory_2', mobileIcon: 'inventory_2', section: 'Inventory' },
+  { id: 'categories', label: 'Categories', icon: 'category', mobileIcon: 'category', section: 'Inventory' },
+  { id: 'materials', label: 'Materials', icon: 'category', mobileIcon: 'category', section: 'Inventory' },
 ]
 
 export const products = [

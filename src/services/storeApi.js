@@ -173,6 +173,44 @@ export const productApi = {
   },
 }
 
+export const categoryApi = {
+  list({ keyword = '', status = '', page = 0, size = 100, sort = [] } = {}) {
+    return apiRequest(`${STORE_PATH}/categories`, {
+      query: pageQuery({
+        keyword,
+        status,
+        page,
+        size,
+        sort,
+      }),
+    })
+  },
+
+  get(id) {
+    return apiRequest(`${STORE_PATH}/categories/${id}`)
+  },
+
+  create(payload) {
+    return apiRequest(`${STORE_PATH}/categories`, {
+      method: 'POST',
+      body: payload,
+    })
+  },
+
+  update(id, payload) {
+    return apiRequest(`${STORE_PATH}/categories/${id}`, {
+      method: 'PUT',
+      body: payload,
+    })
+  },
+
+  delete(id) {
+    return apiRequest(`${STORE_PATH}/categories/${id}`, {
+      method: 'DELETE',
+    })
+  },
+}
+
 export const deliveryApi = {
   list({ page = 0, size = 10, sort = [] } = {}) {
     return apiRequest(`${STORE_PATH}/deliveries`, {

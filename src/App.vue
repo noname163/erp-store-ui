@@ -8,7 +8,9 @@ import DeliveryAreasPage from './pages/DeliveryAreasPage.vue'
 import DeliveryPlanningPage from './pages/DeliveryPlanningPage.vue'
 import OrderPage from './pages/OrderPage.vue'
 import PricingPage from './pages/PricingPage.vue'
+import MaterialsPage from './pages/MaterialsPage.vue'
 import ProductsPage from './pages/ProductsPage.vue'
+import CategoriesPage from './pages/CategoriesPage.vue'
 import { systemPages } from './data/system'
 
 const activePageId = ref('customers')
@@ -21,13 +23,15 @@ const pageComponents = {
   'delivery-areas': DeliveryAreasPage,
   'delivery-planning': DeliveryPlanningPage,
   products: ProductsPage,
+  categories: CategoriesPage,
+  materials: MaterialsPage,
 }
 
 const activePage = computed(() => systemPages.find((page) => page.id === activePageId.value) || systemPages[0])
 const ActivePageComponent = computed(() => pageComponents[activePage.value.id])
 const visiblePages = computed(() => systemPages.filter((page) => !page.hidden))
 const mobilePages = computed(() =>
-  ['customers', 'products', 'orders', 'pricing', 'delivery-areas'].map((id) =>
+  ['customers', 'products', 'materials', 'orders', 'pricing'].map((id) =>
     systemPages.find((page) => page.id === id),
   ),
 )
