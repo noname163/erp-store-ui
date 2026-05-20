@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch, onMounted } from 'vue'
 import BaseButton from '../components/BaseButton.vue'
 import FormField from '../components/FormField.vue'
 import IconSymbol from '../components/IconSymbol.vue'
@@ -7,6 +7,13 @@ import PageHeader from '../components/PageHeader.vue'
 import { customerApi } from '../services/storeApi'
 
 const emit = defineEmits(['close'])
+
+const props = defineProps({
+  customerId: {
+    type: [String, Number],
+    default: null,
+  },
+})
 
 const isSaving = ref(false)
 const errorMessage = ref('')
@@ -30,6 +37,7 @@ const addressForm = ref({
   streetAddress: '',
   fullAddress: '',
   defaultDelivery: true,
+  id: '',
 })
 
 const previewAddresses = computed(() => [
@@ -40,6 +48,128 @@ const previewAddresses = computed(() => [
     address: addressForm.value.fullAddress || 'No address entered',
   },
 ])
+
+const addresses = ref([])
+
+async function loadCustomer(customerId) {
+  if (!customerId) return
+  try {
+    const data = await customerApi.get(customerId)
+    console.log('Loaded customer data:', data)
+    customerForm.value.customerCode = data.customerCode || ''
+    customerForm.value.customerName = data.customerName || ''
+    customerForm.value.phone = data.phone || ''
+    customerForm.value.email = data.email || ''
+    customerForm.value.status = data.status || 'ACTIVE'
+    customerForm.value.assignedSellerId = data.assignedSellerId ?? ''
+    customerForm.value.debtLimit = data.debtLimit ?? ''
+    customerForm.value.paymentTerms = data.paymentTerms || ''
+  } catch (err) {
+    errorMessage.value = err.message
+  }
+}
+
+async function loadAddresses(customerId) {
+  if (!customerId) return (addresses.value = [])
+  try {
+    const res = await customerApi.listAddresses(customerId)
+    addresses.value = (res || []).map((a) => ({
+      id: a.id,
+      provinceCode: a.provinceCode,
+      districtCode: a.districtCode,
+      wardCode: a.wardCode,
+      streetAddress: a.streetAddress,
+      fullAddress: a.fullAddress,
+      defaultDelivery: a.defaultDelivery,
+      raw: a,
+    }))
+  } catch (err) {
+    errorMessage.value = err.message
+    addresses.value = []
+  }
+}
+
+async function removeAddress(addressId) {
+  if (!props.customerId || !addressId) return
+  if (!window.confirm('Delete address?')) return
+  try {
+    await customerApi.deleteAddress(props.customerId, addressId)
+    await loadAddresses(props.customerId)
+  } catch (err) {
+    errorMessage.value = err.message
+  }
+}
+
+async function setDefault(addressId) {
+  if (!props.customerId || !addressId) return
+  try {
+    await customerApi.setDefaultAddress(props.customerId, addressId)
+    await loadAddresses(props.customerId)
+  } catch (err) {
+    errorMessage.value = err.message
+  }
+}
+
+function editAddress(address) {
+  addressForm.value = {
+    id: address.id || '',
+    provinceCode: address.provinceCode || '',
+    districtCode: address.districtCode || '',
+    wardCode: address.wardCode || '',
+    streetAddress: address.streetAddress || '',
+    fullAddress: address.fullAddress || '',
+    defaultDelivery: Boolean(address.defaultDelivery),
+  }
+}
+
+async function saveAddress() {
+  if (!props.customerId && !customerForm.value.customerCode) {
+    errorMessage.value = 'Save customer first before adding addresses.'
+    return
+  }
+
+  const targetCustomerId = props.customerId || null
+  const payload = {
+    addressType: 'DELIVERY',
+    provinceCode: addressForm.value.provinceCode.trim(),
+    districtCode: addressForm.value.districtCode.trim() || undefined,
+    wardCode: addressForm.value.wardCode.trim() || undefined,
+    streetAddress: addressForm.value.streetAddress.trim() || undefined,
+    fullAddress: addressForm.value.fullAddress.trim(),
+    defaultDelivery: addressForm.value.defaultDelivery,
+  }
+
+  try {
+    if (addressForm.value.id && targetCustomerId) {
+      await customerApi.updateAddress(targetCustomerId, addressForm.value.id, payload)
+    } else if (targetCustomerId) {
+      await customerApi.addAddress(targetCustomerId, payload)
+    } else {
+      // customer not created yet - create then add address
+      const created = await customerApi.create({
+        customerCode: customerForm.value.customerCode.trim(),
+        customerName: customerForm.value.customerName.trim(),
+      })
+      if (created?.id) {
+        await customerApi.addAddress(created.id, payload)
+        emit('close')
+      }
+    }
+
+    if (props.customerId) await loadAddresses(props.customerId)
+    addressForm.value = {
+      provinceCode: '',
+      districtCode: '',
+      wardCode: '',
+      streetAddress: '',
+      fullAddress: '',
+      defaultDelivery: true,
+      id: '',
+    }
+  } catch (err) {
+    errorMessage.value = err.message
+  }
+}
 
 function toOptionalNumber(value) {
   return value === '' || value === null || value === undefined ? undefined : Number(value)
@@ -55,7 +185,8 @@ async function saveCustomer() {
   successMessage.value = ''
 
   try {
-    const customer = await customerApi.create({
+    let customer
+    const payload = {
       customerCode: customerForm.value.customerCode.trim(),
       customerName: customerForm.value.customerName.trim(),
       phone: customerForm.value.phone.trim() || undefined,
@@ -64,7 +195,13 @@ async function saveCustomer() {
       assignedSellerId: toOptionalNumber(customerForm.value.assignedSellerId),
       debtLimit: toOptionalNumber(customerForm.value.debtLimit),
       paymentTerms: customerForm.value.paymentTerms.trim() || undefined,
-    })
+    }
+
+    if (props.customerId) {
+      customer = await customerApi.update(props.customerId, payload)
+    } else {
+      customer = await customerApi.create(payload)
+    }
 
     if (customer.id && hasAddress()) {
       await customerApi.addAddress(customer.id, {
@@ -76,6 +213,7 @@ async function saveCustomer() {
         fullAddress: addressForm.value.fullAddress.trim(),
         defaultDelivery: addressForm.value.defaultDelivery,
       })
+      await loadAddresses(customer.id)
     }
 
     successMessage.value = 'Customer saved.'
@@ -96,6 +234,27 @@ function handleHeaderAction(action) {
     saveCustomer()
   }
 }
+
+watch(
+  () => props.customerId,
+  (id) => {
+    if (id) {
+      loadCustomer(id)
+      loadAddresses(id)
+    } else {
+      // clear for create mode
+      addresses.value = []
+    }
+  },
+  { immediate: true },
+)
+
+onMounted(() => {
+  if (props.customerId) {
+    loadCustomer(props.customerId)
+    loadAddresses(props.customerId)
+  }
+})
 </script>
 
 <template>
@@ -151,16 +310,38 @@ function handleHeaderAction(action) {
       </div>
 
       <div class="address-list">
-        <article v-for="address in previewAddresses" :key="address.id" class="address-card">
-          <div>
-            <span>{{ address.type }}</span>
-            <strong>{{ address.label }}</strong>
-            <p>{{ address.address }}</p>
-          </div>
-          <button class="icon-button" type="button" :aria-label="`Edit ${address.label}`">
-            <IconSymbol name="edit" size="20" />
-          </button>
-        </article>
+        <template v-if="addresses.length">
+          <article v-for="address in addresses" :key="address.id" class="address-card">
+            <div>
+              <span>{{ address.defaultDelivery ? 'Default Delivery' : 'Delivery' }}</span>
+              <strong>{{ address.provinceCode || 'Unknown' }}</strong>
+              <p>{{ address.fullAddress }}</p>
+            </div>
+            <div class="address-actions">
+              <button class="icon-button" type="button" :aria-label="`Edit ${address.id}`" @click="editAddress(address)">
+                <IconSymbol name="edit" size="20" />
+              </button>
+              <button class="icon-button" type="button" :aria-label="`Default ${address.id}`" @click="setDefault(address.id)">
+                <IconSymbol name="check_circle" size="20" />
+              </button>
+              <button class="icon-button" type="button" :aria-label="`Delete ${address.id}`" @click="removeAddress(address.id)">
+                <IconSymbol name="delete" size="20" />
+              </button>
+            </div>
+          </article>
+        </template>
+        <template v-else>
+          <article v-for="address in previewAddresses" :key="address.id" class="address-card">
+            <div>
+              <span>{{ address.type }}</span>
+              <strong>{{ address.label }}</strong>
+              <p>{{ address.address }}</p>
+            </div>
+            <button class="icon-button" type="button" :aria-label="`Edit ${address.label}`">
+              <IconSymbol name="edit" size="20" />
+            </button>
+          </article>
+        </template>
       </div>
 
       <div class="warning-panel">

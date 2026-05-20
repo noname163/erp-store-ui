@@ -46,6 +46,7 @@ const categoryOptions = ref([{ value: '', label: 'Select Category...' }])
 const selectedProduct = ref(null)
 const isLoading = ref(false)
 const errorMessage = ref('')
+const productFormErrors = ref({})
 const isSavingProduct = ref(false)
 const isLoadingPrices = ref(false)
 const priceHistory = ref([])
@@ -57,6 +58,31 @@ const productForm = ref({
   categoryId: '',
   status: 'ACTIVE',
 })
+
+// Pagination
+const page = ref(0)
+const size = ref(25)
+const total = ref(0)
+
+function canPrev() {
+  return page.value > 0
+}
+
+function canNext() {
+  return (page.value + 1) * size.value < total.value
+}
+
+function prevPage() {
+  if (!canPrev()) return
+  page.value -= 1
+  loadProducts()
+}
+
+function nextPage() {
+  if (!canNext()) return
+  page.value += 1
+  loadProducts()
+}
 
 const productSubtitle = computed(() =>
   selectedProduct.value?.id ? `Modify attributes for ${selectedProduct.value.code}` : 'Create product attributes',
@@ -87,6 +113,39 @@ function mapProduct(product) {
   }
 }
 
+function clearProductFormErrors() {
+  productFormErrors.value = {}
+}
+
+function clearProductFieldError(field) {
+  if (!productFormErrors.value[field]) return
+
+  productFormErrors.value = {
+    ...productFormErrors.value,
+    [field]: '',
+  }
+}
+
+function getProductErrorField(message = '') {
+  const normalizedMessage = message.toLowerCase()
+
+  if (normalizedMessage.includes('code')) return 'productCode'
+  if (normalizedMessage.includes('name')) return 'productName'
+  if (normalizedMessage.includes('price')) return 'basePrice'
+  if (normalizedMessage.includes('category')) return 'categoryId'
+  if (normalizedMessage.includes('unit')) return 'unit'
+
+  return 'productName'
+}
+
+function setProductFormError(message) {
+  const normalizedMessage = message || 'Unable to save product.'
+
+  productFormErrors.value = {
+    [getProductErrorField(normalizedMessage)]: normalizedMessage,
+  }
+}
+
 async function loadCategories() {
   const response = await categoryApi.list({
     status: 'ACTIVE',
@@ -109,11 +168,13 @@ async function loadProducts() {
   errorMessage.value = ''
 
   try {
-    const response = await productApi.list({ page: 0, size: 100, sort: ['productName,asc'] })
+    const response = await productApi.list({ page: page.value, size: size.value, sort: ['productName,asc'] })
     products.value = (response?.content || []).map(mapProduct)
+    total.value = response?.totalElements ?? (response?.content?.length || products.value.length)
   } catch (error) {
     errorMessage.value = error.message
     products.value = []
+    total.value = 0
   } finally {
     isLoading.value = false
   }
@@ -121,12 +182,13 @@ async function loadProducts() {
 
 function openCreateDrawer() {
   selectedProduct.value = null
+  clearProductFormErrors()
   productForm.value = {
     productCode: '',
     productName: '',
     basePrice: '',
     unit: '',
-    category: '',
+    categoryId: '',
     status: 'ACTIVE',
   }
   isEditDrawerOpen.value = true
@@ -134,6 +196,7 @@ function openCreateDrawer() {
 
 function openEditDrawer(product) {
   selectedProduct.value = product
+  clearProductFormErrors()
   productForm.value = {
     productCode: product.code || '',
     productName: product.name || '',
@@ -163,13 +226,13 @@ function handleProductAction({ action, row }) {
 
 async function saveProduct() {
   isSavingProduct.value = true
-  errorMessage.value = ''
+  clearProductFormErrors()
 
   try {
     const payload = {
       productName: productForm.value.productName.trim(),
       unit: productForm.value.unit.trim() || undefined,
-      categoryId: productForm.value.categoryId.trim() || undefined,
+      categoryId: String(productForm.value.categoryId || '').trim() || undefined,
       status: productForm.value.status || undefined,
       basePrice: productForm.value.basePrice === '' ? undefined : Number(productForm.value.basePrice),
     }
@@ -187,7 +250,7 @@ async function saveProduct() {
     isEditDrawerOpen.value = false
     await loadProducts()
   } catch (error) {
-    errorMessage.value = error.message
+    setProductFormError(error.message)
   } finally {
     isSavingProduct.value = false
   }
@@ -241,6 +304,15 @@ onMounted(async () => {
     @row-action="handleProductAction"
   />
 
+  <footer class="table-card__footer pagination-footer">
+    <p>Showing <strong>{{ products.length ? page*size + 1 : 0 }}</strong> to <strong>{{ Math.min((page+1)*size, total) }}</strong> of <strong>{{ total }}</strong></p>
+    <div class="pagination">
+      <BaseButton variant="ghost" icon="chevron_left" :disabled="!canPrev()" @click="prevPage" />
+      <button class="pagination__page pagination__page--active" type="button">{{ page + 1 }}</button>
+      <BaseButton variant="ghost" icon="chevron_right" :disabled="!canNext()" @click="nextPage" />
+    </div>
+  </footer>
+
   <section class="mobile-list">
     <div v-for="product in products" :key="product.id" class="record-card-shell">
       <RecordCard
@@ -266,16 +338,41 @@ onMounted(async () => {
     @close="isEditDrawerOpen = false"
   >
     <div class="form-grid form-grid--single">
-      <FormField v-model="productForm.productName" label="Product Name" />
-      <FormField v-model="productForm.productCode" label="Product Code" :invalid="Boolean(selectedProduct?.id)" />
-      <FormField v-model="productForm.basePrice" label="Base Price" type="number" :invalid="Boolean(selectedProduct?.id)" />
+      <FormField
+        v-model="productForm.productName"
+        label="Product Name"
+        :error-message="productFormErrors.productName"
+        @update:model-value="clearProductFieldError('productName')"
+      />
+      <FormField
+        v-model="productForm.productCode"
+        label="Product Code"
+        :error-message="productFormErrors.productCode"
+        @update:model-value="clearProductFieldError('productCode')"
+      />
+      <FormField
+        v-model="productForm.basePrice"
+        label="Base Price"
+        type="number"
+        :error-message="productFormErrors.basePrice"
+        @update:model-value="clearProductFieldError('basePrice')"
+      />
       <FormField
         v-model="productForm.categoryId"
         label="Category"
         type="select"
         :options="categoryOptions"
+        :error-message="productFormErrors.categoryId"
+        @update:model-value="clearProductFieldError('categoryId')"
       />
-      <FormField v-model="productForm.unit" label="Unit" type="select" :options="unitOptions" />
+      <FormField
+        v-model="productForm.unit"
+        label="Unit"
+        type="select"
+        :options="unitOptions"
+        :error-message="productFormErrors.unit"
+        @update:model-value="clearProductFieldError('unit')"
+      />
     </div>
 
     <div class="drawer-info">

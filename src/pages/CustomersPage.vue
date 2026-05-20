@@ -23,6 +23,14 @@ const errorMessage = ref('')
 
 let searchTimer
 
+// Pagination
+const page = ref(0)
+const size = ref(25)
+function canPrev() { return page.value > 0 }
+function canNext() { return (page.value + 1) * size.value < totalCustomers.value }
+function prevPage() { if (!canPrev()) return; page.value -= 1; loadCustomers() }
+function nextPage() { if (!canNext()) return; page.value += 1; loadCustomers() }
+
 function getInitials(name = '') {
   return (
     name
@@ -65,8 +73,8 @@ async function loadCustomers() {
     const response = await customerApi.list({
       keyword: query.value.trim(),
       status: status.value,
-      page: 0,
-      size: 25,
+      page: page.value,
+      size: size.value,
       sort: ['customerName,asc'],
     })
 
@@ -154,10 +162,25 @@ onMounted(loadCustomers)
   <p v-if="isLoading" class="feedback-message">Loading customers...</p>
   <p v-else-if="errorMessage" class="feedback-message feedback-message--error">{{ errorMessage }}</p>
 
-  <CustomerTable class="desktop-table" :customers="filteredCustomers" :total="totalCustomers" />
+  <CustomerTable
+    class="desktop-table"
+    :customers="filteredCustomers"
+    :total="totalCustomers"
+    @edit-customer="(id) => emit('open-customer-form', id)"
+    @view-customer="(id) => emit('open-customer-form', id)"
+  />
+
+  <footer class="table-card__footer pagination-footer">
+    <p>Showing <strong>{{ filteredCustomers.length ? page*size + 1 : 0 }}</strong> to <strong>{{ Math.min((page+1)*size, totalCustomers) }}</strong> of <strong>{{ totalCustomers }}</strong></p>
+    <div class="pagination">
+      <BaseButton variant="ghost" icon="chevron_left" :disabled="!canPrev()" @click="prevPage" />
+      <button class="pagination__page pagination__page--active" type="button">{{ page + 1 }}</button>
+      <BaseButton variant="ghost" icon="chevron_right" :disabled="!canNext()" @click="nextPage" />
+    </div>
+  </footer>
 
   <section class="mobile-list" aria-label="Customer records">
-    <CustomerMobileCard v-for="customer in filteredCustomers" :key="customer.code" :customer="customer" />
+    <CustomerMobileCard v-for="customer in filteredCustomers" :key="customer.id" :customer="customer" @edit="(id) => emit('open-customer-form', id)" @view="(id) => emit('open-customer-form', id)" />
   </section>
 
   <section class="kpi-grid" aria-label="Customer insights">

@@ -14,6 +14,7 @@ import CategoriesPage from './pages/CategoriesPage.vue'
 import { systemPages } from './data/system'
 
 const activePageId = ref('customers')
+const editingCustomerId = ref(null)
 
 const pageComponents = {
   customers: CustomersPage,
@@ -40,12 +41,14 @@ function setPage(pageId) {
   activePageId.value = pageId
 }
 
-function handlePageAction(action) {
+function handlePageAction(action, payload = null) {
   if (action === 'open-customer-form') {
+    editingCustomerId.value = payload || null
     setPage('customer-form')
   }
 
   if (action === 'close-customer-form') {
+    editingCustomerId.value = null
     setPage('customers')
   }
 }
@@ -121,7 +124,12 @@ function handlePageAction(action) {
       </header>
 
       <main class="content">
-        <component :is="ActivePageComponent" @open-customer-form="handlePageAction('open-customer-form')" @close="handlePageAction('close-customer-form')" />
+        <component
+          :is="ActivePageComponent"
+          :customer-id="editingCustomerId"
+          @open-customer-form="(id) => handlePageAction('open-customer-form', id)"
+          @close="() => handlePageAction('close-customer-form')"
+        />
       </main>
     </div>
 

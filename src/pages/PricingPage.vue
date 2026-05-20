@@ -39,6 +39,15 @@ const pricingForm = ref({
   effectiveTo: '',
 })
 
+// Pagination
+const page = ref(0)
+const size = ref(25)
+const total = ref(0)
+function canPrev() { return page.value > 0 }
+function canNext() { return (page.value + 1) * size.value < total.value }
+function prevPage() { if (!canPrev()) return; page.value -= 1; loadPricingRules() }
+function nextPage() { if (!canNext()) return; page.value += 1; loadPricingRules() }
+
 const activeOptions = [
   { value: 'true', label: 'Active Rules' },
   { value: 'false', label: 'All Rules' },
@@ -99,11 +108,12 @@ async function loadPricingRules() {
       customerId: selectedCustomerId.value,
       productId: selectedProductId.value,
       activeOnly: selectedActiveOnly.value === 'true',
-      page: 0,
-      size: 100,
+      page: page.value,
+      size: size.value,
       sort: ['effectiveFrom,desc'],
     })
     pricingRules.value = normalizeCollection(response).map(mapRule)
+    total.value = response?.totalElements ?? pricingRules.value.length
   } catch (error) {
     errorMessage.value = error.message
     pricingRules.value = []
@@ -167,6 +177,15 @@ onMounted(async () => {
   <p v-else-if="errorMessage" class="feedback-message feedback-message--error">{{ errorMessage }}</p>
 
   <DataTable class="desktop-table" :columns="columns" :rows="pricingRules" />
+
+  <footer class="table-card__footer pagination-footer">
+    <p>Showing <strong>{{ pricingRules.length ? page*size + 1 : 0 }}</strong> to <strong>{{ Math.min((page+1)*size, total) }}</strong> of <strong>{{ total }}</strong></p>
+    <div class="pagination">
+      <BaseButton variant="ghost" icon="chevron_left" :disabled="!canPrev()" @click="prevPage" />
+      <button class="pagination__page pagination__page--active" type="button">{{ page + 1 }}</button>
+      <BaseButton variant="ghost" icon="chevron_right" :disabled="!canNext()" @click="nextPage" />
+    </div>
+  </footer>
 
   <section class="mobile-list">
     <RecordCard

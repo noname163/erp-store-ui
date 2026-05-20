@@ -734,6 +734,13 @@
   background: color-mix(in srgb, var(--color-danger) 5%, white);
 }
 
+.form-field__error {
+  color: var(--color-danger);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
 .textarea-control {
   width: 100%;
   min-height: 7rem;

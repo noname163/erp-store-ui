@@ -69,6 +69,16 @@ const purchaseError = ref('')
 const purchaseMessage = ref('')
 let materialSearchTimer
 
+// Pagination
+const page = ref(0)
+const size = ref(25)
+const total = ref(0)
+
+function canPrev() { return page.value > 0 }
+function canNext() { return (page.value + 1) * size.value < total.value }
+function prevPage() { if (!canPrev()) return; page.value -= 1; loadMaterials() }
+function nextPage() { if (!canNext()) return; page.value += 1; loadMaterials() }
+
 const filteredMaterials = computed(() => {
   return materials.value.filter((material) => {
     const matchesUnit = !unitFilter.value || material.unit === unitFilter.value
@@ -148,11 +158,13 @@ async function loadMaterials() {
     const response = await materialApi.list({
       keyword: searchTerm.value.trim(),
       status: statusFilter.value,
-      page: 0,
-      size: 100,
+      page: page.value,
+      size: size.value,
       sort: ['materialName,asc'],
     })
     materials.value = (response?.content || response || []).map(mapMaterial)
+    total.value = response?.totalElements ?? (response?.content?.length || materials.value.length)
+
     const nextSelection = materials.value.find((material) => material.id === selectedId) || materials.value[0] || null
 
     if (nextSelection) {
@@ -165,6 +177,7 @@ async function loadMaterials() {
   } catch (error) {
     errorMessage.value = error.message
     materials.value = []
+    total.value = 0
   } finally {
     isLoading.value = false
   }
@@ -379,10 +392,20 @@ onMounted(loadMaterials)
         :row-actions="materialActions"
         empty-text="No materials found."
         @row-action="handleMaterialAction"
+        @row-click="selectMaterial"
       />
 
+      <footer class="table-card__footer pagination-footer">
+        <p>Showing <strong>{{ filteredMaterials.length ? page*size + 1 : 0 }}</strong> to <strong>{{ Math.min((page+1)*size, total) }}</strong> of <strong>{{ total }}</strong></p>
+        <div class="pagination">
+          <BaseButton variant="ghost" icon="chevron_left" :disabled="!canPrev()" @click="prevPage" />
+          <button class="pagination__page pagination__page--active" type="button">{{ page + 1 }}</button>
+          <BaseButton variant="ghost" icon="chevron_right" :disabled="!canNext()" @click="nextPage" />
+        </div>
+      </footer>
+
       <section class="mobile-list">
-        <div v-for="material in filteredMaterials" :key="material.id" class="record-card-shell">
+        <div v-for="material in filteredMaterials" :key="material.id" class="record-card-shell" @click="selectMaterial(material)">
           <RecordCard
             :title="material.name"
             :eyebrow="material.code"
@@ -393,8 +416,8 @@ onMounted(loadMaterials)
             ]"
           />
           <div class="record-card-actions">
-            <BaseButton variant="secondary" icon="edit" @click="openEditDrawer(material)">Edit</BaseButton>
-            <BaseButton variant="secondary" icon="receipt_long" @click="openPurchaseModal(material)">Purchases</BaseButton>
+            <BaseButton variant="secondary" icon="edit" @click.stop="openEditDrawer(material)">Edit</BaseButton>
+            <BaseButton variant="secondary" icon="receipt_long" @click.stop="openPurchaseModal(material)">Purchases</BaseButton>
           </div>
         </div>
       </section>
@@ -438,7 +461,7 @@ onMounted(loadMaterials)
       </div>
 
       <div class="form-grid form-grid--single">
-        <FormField v-model="materialForm.materialCode" label="Material Code" :invalid="Boolean(selectedMaterial?.id)" />
+        <FormField v-model="materialForm.materialCode" label="Material Code" />
         <FormField v-model="materialForm.materialName" label="Material Name" />
         <div class="form-grid material-detail-grid">
           <FormField v-model="materialForm.unit" label="Unit" type="select" :options="unitOptions.slice(1)" />
@@ -470,7 +493,7 @@ onMounted(loadMaterials)
   >
     <div class="form-grid form-grid--single">
       <FormField v-model="materialForm.materialName" label="Material Name" />
-      <FormField v-model="materialForm.materialCode" label="Material Code" :invalid="Boolean(selectedMaterial?.id)" />
+      <FormField v-model="materialForm.materialCode" label="Material Code" />
       <FormField v-model="materialForm.unit" label="Unit" type="select" :options="unitOptions.slice(1)" />
       <FormField v-model="materialForm.status" label="Status" type="select" :options="statusOptions.slice(1)" />
     </div>

@@ -1,5 +1,6 @@
 <script setup>
 import StatusBadge from './StatusBadge.vue'
+import IconSymbol from './IconSymbol.vue'
 
 defineProps({
   customer: {
@@ -7,6 +8,8 @@ defineProps({
     required: true,
   },
 })
+
+const emit = defineEmits(['edit', 'view'])
 </script>
 
 <template>
@@ -31,5 +34,13 @@ defineProps({
         <dd>{{ customer.volume }}</dd>
       </div>
     </dl>
+    <div class="record-card-actions">
+      <button class="icon-button" type="button" aria-label="View customer" @click.stop="emit('view', customer.id)">
+        <IconSymbol name="visibility" />
+      </button>
+      <button class="icon-button" type="button" aria-label="Edit customer" @click.stop="emit('edit', customer.id)">
+        <IconSymbol name="edit" />
+      </button>
+    </div>
   </article>
 </template>

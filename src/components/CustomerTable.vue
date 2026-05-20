@@ -13,6 +13,8 @@ defineProps({
     default: 0,
   },
 })
+
+const emit = defineEmits(['edit-customer', 'view-customer'])
 </script>
 
 <template>
@@ -30,7 +32,7 @@ defineProps({
           </tr>
         </thead>
         <tbody>
-          <tr v-for="customer in customers" :key="customer.code">
+          <tr v-for="customer in customers" :key="customer.id">
             <td class="data-table__code">{{ customer.code }}</td>
             <td>
               <div class="customer-cell">
@@ -48,10 +50,10 @@ defineProps({
             <td>{{ customer.createdAt }}</td>
             <td>
               <div class="row-actions">
-                <button class="icon-button" type="button" :aria-label="`View ${customer.name}`">
+                <button class="icon-button" type="button" :aria-label="`View ${customer.name}`" @click="emit('view-customer', customer.id)">
                   <IconSymbol name="visibility" size="20" />
                 </button>
-                <button class="icon-button" type="button" :aria-label="`Edit ${customer.name}`">
+                <button class="icon-button" type="button" :aria-label="`Edit ${customer.name}`" @click="emit('edit-customer', customer.id)">
                   <IconSymbol name="edit" size="20" />
                 </button>
               </div>

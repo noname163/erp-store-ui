@@ -23,6 +23,15 @@ const mappings = ref([])
 const isLoading = ref(false)
 const isSaving = ref(false)
 const errorMessage = ref('')
+
+// Pagination
+const page = ref(0)
+const size = ref(25)
+const total = ref(0)
+function canPrev() { return page.value > 0 }
+function canNext() { return (page.value + 1) * size.value < total.value }
+function prevPage() { if (!canPrev()) return; page.value -= 1; loadDeliveryAreas() }
+function nextPage() { if (!canNext()) return; page.value += 1; loadDeliveryAreas() }
 const areaForm = ref({
   areaCode: '',
   areaName: '',
@@ -61,11 +70,12 @@ async function loadDeliveryAreas() {
   try {
     const response = await deliveryAreaApi.list({
       keyword: query.value.trim(),
-      page: 0,
-      size: 100,
+      page: page.value,
+      size: size.value,
       sort: ['priority,asc', 'areaName,asc'],
     })
     deliveryAreas.value = (response?.content || []).map(mapArea)
+    total.value = response?.totalElements ?? deliveryAreas.value.length
 
     if (!selectedArea.value && deliveryAreas.value.length) {
       await selectArea(deliveryAreas.value[0])
@@ -190,6 +200,16 @@ onMounted(loadDeliveryAreas)
       <p v-if="isLoading" class="feedback-message">Loading delivery areas...</p>
       <p v-else-if="errorMessage" class="feedback-message feedback-message--error">{{ errorMessage }}</p>
       <DataTable class="desktop-table" :columns="columns" :rows="deliveryAreas" @row-action="({ row }) => selectArea(row)" />
+
+      <footer class="table-card__footer pagination-footer">
+        <p>Showing <strong>{{ deliveryAreas.length ? page*size + 1 : 0 }}</strong> to <strong>{{ Math.min((page+1)*size, total) }}</strong> of <strong>{{ total }}</strong></p>
+        <div class="pagination">
+          <BaseButton variant="ghost" icon="chevron_left" :disabled="!canPrev()" @click="prevPage" />
+          <button class="pagination__page pagination__page--active" type="button">{{ page + 1 }}</button>
+          <BaseButton variant="ghost" icon="chevron_right" :disabled="!canNext()" @click="nextPage" />
+        </div>
+      </footer>
+
       <section class="mobile-list">
         <RecordCard
           v-for="area in deliveryAreas"

@@ -24,7 +24,7 @@ defineProps({
   },
 })
 
-const emit = defineEmits(['row-action'])
+const emit = defineEmits(['row-action', 'row-click'])
 </script>
 
 <template>
@@ -46,7 +46,7 @@ const emit = defineEmits(['row-action'])
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in rows" :key="row.id">
+          <tr v-for="row in rows" :key="row.id" class="data-table__row--clickable" @click="emit('row-click', row)">
             <td
               v-for="column in columns"
               :key="column.key"
@@ -65,7 +65,7 @@ const emit = defineEmits(['row-action'])
                   class="icon-button"
                   type="button"
                   :aria-label="`${action.label} ${row.name || row.id}`"
-                  @click="emit('row-action', { action: action.name, row })"
+                  @click.stop="emit('row-action', { action: action.name, row })"
                 >
                   <IconSymbol :name="action.icon" size="20" />
                 </button>
@@ -81,3 +81,13 @@ const emit = defineEmits(['row-action'])
     </div>
   </section>
 </template>
+
+<style scoped>
+.data-table__row--clickable {
+  transition: background-color 120ms ease;
+}
+.data-table__row--clickable:hover {
+  cursor: pointer;
+  background-color: rgba(0, 0, 0, 0.03);
+}
+</style>

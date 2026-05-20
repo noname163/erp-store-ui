@@ -39,6 +39,15 @@ const errorMessage = ref('')
 const successMessage = ref('')
 let searchTimer
 
+// Pagination
+const page = ref(0)
+const size = ref(25)
+const total = ref(0)
+function canPrev() { return page.value > 0 }
+function canNext() { return (page.value + 1) * size.value < total.value }
+function prevPage() { if (!canPrev()) return; page.value -= 1; loadCategories() }
+function nextPage() { if (!canNext()) return; page.value += 1; loadCategories() }
+
 const categoryForm = ref(emptyCategoryForm())
 
 const drawerSubtitle = computed(() =>
@@ -77,11 +86,12 @@ async function loadCategories() {
     const response = await categoryApi.list({
       keyword: searchTerm.value.trim(),
       status: statusFilter.value,
-      page: 0,
-      size: 100,
+      page: page.value,
+      size: size.value,
       sort: ['categoryName,asc'],
     })
     categories.value = (response?.content || []).map(mapCategory)
+    total.value = response?.totalElements ?? (response?.content?.length || categories.value.length)
   } catch (error) {
     errorMessage.value = error.message
     categories.value = []
@@ -198,6 +208,15 @@ onMounted(loadCategories)
     @row-action="handleRowAction"
   />
 
+  <footer class="table-card__footer pagination-footer">
+    <p>Showing <strong>{{ categories.length ? page*size + 1 : 0 }}</strong> to <strong>{{ Math.min((page+1)*size, total) }}</strong> of <strong>{{ total }}</strong></p>
+    <div class="pagination">
+      <BaseButton variant="ghost" icon="chevron_left" :disabled="!canPrev()" @click="prevPage" />
+      <button class="pagination__page pagination__page--active" type="button">{{ page + 1 }}</button>
+      <BaseButton variant="ghost" icon="chevron_right" :disabled="!canNext()" @click="nextPage" />
+    </div>
+  </footer>
+
   <section class="mobile-list">
     <div v-for="category in categories" :key="category.id" class="record-card-shell">
       <RecordCard
@@ -221,7 +240,7 @@ onMounted(loadCategories)
   >
     <div class="form-grid form-grid--single">
       <FormField v-model="categoryForm.categoryName" label="Category Name" />
-      <FormField v-model="categoryForm.categoryCode" label="Category Code" :invalid="Boolean(selectedCategory?.id)" />
+      <FormField v-model="categoryForm.categoryCode" label="Category Code" />
       <FormField v-model="categoryForm.status" label="Status" type="select" :options="statusOptions.slice(1)" />
     </div>
 

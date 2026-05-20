@@ -31,13 +31,17 @@ defineProps({
     type: Boolean,
     default: false,
   },
+  errorMessage: {
+    type: String,
+    default: '',
+  },
 })
 
 const emit = defineEmits(['update:modelValue'])
 </script>
 
 <template>
-  <label class="form-field" :class="{ 'form-field--invalid': invalid }">
+  <label class="form-field" :class="{ 'form-field--invalid': invalid || errorMessage }">
     <span>{{ label }}</span>
     <BaseSelect
       v-if="type === 'select'"
@@ -61,5 +65,6 @@ const emit = defineEmits(['update:modelValue'])
       :placeholder="placeholder"
       @update:model-value="emit('update:modelValue', $event)"
     />
+    <small v-if="errorMessage" class="form-field__error">{{ errorMessage }}</small>
   </label>
 </template>
