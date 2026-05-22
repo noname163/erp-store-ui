@@ -4,7 +4,16 @@ import BaseButton from '../components/BaseButton.vue'
 import DataTable from '../components/DataTable.vue'
 import FormField from '../components/FormField.vue'
 import PageHeader from '../components/PageHeader.vue'
-import { customerApi, deliveryApi, productApi, vehicleApi } from '../services/storeApi'
+import { customerApi, deliveryApi, deliveryAreaApi, productApi, vehicleApi } from '../services/storeApi'
+
+const props = defineProps({
+  deliveryId: {
+    type: [String, Number],
+    default: null,
+  },
+})
+
+const emit = defineEmits(['close-delivery-planning'])
 
 const loadColumns = [
   { key: 'product', label: 'Product', type: 'strong' },
@@ -28,6 +37,7 @@ const successMessage = ref('')
 const customerOptions = ref([{ value: '', label: 'Select Customer...' }])
 const productOptions = ref([{ value: '', label: 'Select Product...' }])
 const vehicleOptions = ref([{ value: '', label: 'Select Vehicle...' }])
+const deliveryAreaOptions = ref([{ value: '', label: 'Select Delivery Area...' }])
 const productsById = ref({})
 
 const deliveryForm = ref({
@@ -64,6 +74,8 @@ const allocationForm = ref({
 
 const loadPlans = ref([])
 const allocations = ref([])
+const isLoadingDelivery = ref(false)
+const isEditMode = computed(() => props.deliveryId !== null && props.deliveryId !== '')
 
 const plannedUnits = computed(() =>
   loadPlans.value.reduce((total, item) => total + Number(item.plannedLoadQuantity || 0), 0),
@@ -95,9 +107,84 @@ function getVehicleName(vehicle) {
   return vehicle.vehicleName || vehicle.plateNumber || vehicle.vehicleCode || `Vehicle ${vehicle.id}`
 }
 
-function parseMoney(value) {
-  if (value === null || value === undefined || value === '') return 0
-  return Number(String(value).replace(/[^0-9.-]/g, '')) || 0
+function resetDeliveryForm() {
+  deliveryForm.value = {
+    deliveryCode: '',
+    deliveryDate: new Date().toISOString().slice(0, 10),
+    areaId: '',
+    vehicleId: '',
+    driverCode: '',
+    supportStaffCode: '',
+    status: 'PLANNED',
+    routeName: '',
+    destinationNote: '',
+    note: '',
+  }
+  loadPlans.value = []
+  allocations.value = []
+}
+
+async function loadDelivery(id) {
+  if (!id) {
+    resetDeliveryForm()
+    return
+  }
+
+  isLoadingDelivery.value = true
+  errorMessage.value = ''
+
+  try {
+    const delivery = await deliveryApi.get(id)
+
+    deliveryForm.value.deliveryCode = delivery.deliveryCode || ''
+    deliveryForm.value.deliveryDate = delivery.deliveryDate ? String(delivery.deliveryDate).slice(0, 10) : new Date().toISOString().slice(0, 10)
+    deliveryForm.value.areaId = delivery.areaId != null ? String(delivery.areaId) : ''
+    deliveryForm.value.vehicleId = delivery.vehicleId != null ? String(delivery.vehicleId) : ''
+    deliveryForm.value.driverCode = delivery.driverCode || ''
+    deliveryForm.value.supportStaffCode = delivery.supportStaffCode || ''
+    deliveryForm.value.status = delivery.status || 'PLANNED'
+    deliveryForm.value.routeName = delivery.routeName || ''
+    deliveryForm.value.destinationNote = delivery.destinationNote || ''
+    deliveryForm.value.note = delivery.note || ''
+
+    loadPlans.value = normalizeCollection(delivery.loadPlans || []).map((item, index) => ({
+      id: item.id || `load-${index}-${item.productId}`,
+      productId: String(item.productId),
+      product: getProductName(item),
+      plannedLoadQuantity: String(item.plannedLoadQuantity || ''),
+      plannedQty: String(item.plannedLoadQuantity || ''),
+      actualLoaded: '-',
+      note: item.note || '',
+    }))
+
+    allocations.value = normalizeCollection(delivery.allocations || []).map((item, index) => ({
+      id: item.id || `allocation-${index}-${item.customerId}-${item.productId}`,
+      customerId: String(item.customerId),
+      customer: getOptionLabel(customerOptions.value, item.customerId) || String(item.customerId),
+      orderId: item.orderId != null ? String(item.orderId) : '',
+      orderItemId: item.orderItemId != null ? String(item.orderItemId) : '',
+      productId: String(item.productId),
+      product: getOptionLabel(productOptions.value, item.productId) || getProductName(item),
+      allocatedQuantity: String(item.allocatedQuantity || ''),
+      expectedUnitPrice: String(item.expectedUnitPrice || ''),
+      pricingSource: item.pricingSource || '',
+      pricingRuleId: item.pricingRuleId != null ? String(item.pricingRuleId) : '',
+      expectedCollectionAmount: String(item.expectedCollectionAmount || ''),
+      note: item.note || '',
+    }))
+  } catch (error) {
+    errorMessage.value = error.message
+  } finally {
+    isLoadingDelivery.value = false
+  }
+}
+
+function isCreateMode() {
+  return !isEditMode.value
+}
+
+function getOptionLabel(options, value) {
+  return options.find((option) => option.value === String(value))?.label || value
 }
 
 function getProductPrice(productId) {
@@ -145,8 +232,15 @@ async function loadVehicles() {
   ]
 }
 
-function getOptionLabel(options, value) {
-  return options.find((option) => option.value === String(value))?.label || value
+async function loadDeliveryAreas() {
+  const response = await deliveryAreaApi.list({ page: 0, size: 100, sort: ['areaName,asc'] })
+  deliveryAreaOptions.value = [
+    { value: '', label: 'Select Delivery Area...' },
+    ...normalizeCollection(response).map((area) => ({
+      value: String(area.id),
+      label: `${area.areaName || 'Unnamed Area'}${area.areaCode ? ` (${area.areaCode})` : ''}`,
+    })),
+  ]
 }
 
 function resetLoadPlanForm() {
@@ -238,7 +332,7 @@ async function submitDelivery() {
   successMessage.value = ''
 
   try {
-    await deliveryApi.create({
+    const payload = {
       deliveryCode: deliveryForm.value.deliveryCode.trim(),
       deliveryDate: deliveryForm.value.deliveryDate,
       areaId: toOptionalNumber(deliveryForm.value.areaId),
@@ -266,8 +360,15 @@ async function submitDelivery() {
         expectedCollectionAmount: toOptionalNumber(allocation.expectedCollectionAmount),
         note: allocation.note || undefined,
       })),
-    })
-    successMessage.value = 'Delivery plan dispatched.'
+    }
+
+    if (isEditMode.value) {
+      await deliveryApi.update(props.deliveryId, payload)
+      successMessage.value = 'Delivery updated successfully.'
+    } else {
+      await deliveryApi.create(payload)
+      successMessage.value = 'Delivery plan dispatched.'
+    }
   } catch (error) {
     errorMessage.value = error.message
   } finally {
@@ -284,9 +385,24 @@ watch(
   },
 )
 
+watch(
+  () => props.deliveryId,
+  async (id) => {
+    if (id) {
+      await loadDelivery(id)
+    } else {
+      resetDeliveryForm()
+    }
+  },
+  { immediate: true },
+)
+
 onMounted(async () => {
   try {
-    await Promise.all([loadCustomers(), loadProducts(), loadVehicles()])
+    await Promise.all([loadCustomers(), loadProducts(), loadVehicles(), loadDeliveryAreas()])
+    if (props.deliveryId) {
+      await loadDelivery(props.deliveryId)
+    }
   } catch (error) {
     errorMessage.value = error.message
   }
@@ -295,13 +411,17 @@ onMounted(async () => {
 
 <template>
   <PageHeader
-    title="Manual Delivery Planning"
+    :title="isEditMode ? 'Edit Delivery Plan' : 'Manual Delivery Planning'"
     description="Plan vehicle loads and customer allocations for delivery execution."
     :actions="[
-      { label: 'Save Plan', variant: 'secondary', icon: 'save' },
+      { id: 'cancel', label: 'Cancel', variant: 'ghost', icon: 'close' },
+      { id: 'save', label: 'Save Plan', variant: 'secondary', icon: 'save' },
       { id: 'dispatch', label: isSaving ? 'Dispatching...' : 'Dispatch', variant: 'primary', icon: 'local_shipping' },
     ]"
-    @action="(action) => action.id === 'dispatch' && submitDelivery()"
+    @action="(action) => {
+      if (action.id === 'cancel') emit('close-delivery-planning')
+      if (action.id === 'dispatch' || action.id === 'save') submitDelivery()
+    }"
   />
 
   <p v-if="errorMessage" class="feedback-message feedback-message--error">{{ errorMessage }}</p>
@@ -315,7 +435,7 @@ onMounted(async () => {
           <FormField v-model="deliveryForm.deliveryDate" label="Delivery Date" type="date" />
           <FormField v-model="deliveryForm.vehicleId" label="Vehicle" type="select" :options="vehicleOptions" />
           <FormField v-model="deliveryForm.driverCode" label="Driver Code" placeholder="DRV-001" />
-          <FormField v-model="deliveryForm.areaId" label="Delivery Area ID" type="number" placeholder="10" />
+          <FormField v-model="deliveryForm.areaId" label="Delivery Area" type="select" :options="deliveryAreaOptions" />
           <FormField v-model="deliveryForm.routeName" label="Route Name" placeholder="Northwest District" />
         </div>
       </article>
@@ -355,7 +475,8 @@ onMounted(async () => {
           @row-action="({ row }) => removeAllocation(row)"
         />
       </article>
-    </div>
+
+        </div>
 
     <aside class="summary-card">
       <h2>Plan Summary</h2>

@@ -5,6 +5,7 @@ import IconSymbol from './components/IconSymbol.vue'
 import CustomerFormPage from './pages/CustomerFormPage.vue'
 import CustomersPage from './pages/CustomersPage.vue'
 import DeliveryAreasPage from './pages/DeliveryAreasPage.vue'
+import DeliveryListPage from './pages/DeliveryListPage.vue'
 import DeliveryPlanningPage from './pages/DeliveryPlanningPage.vue'
 import OrderPage from './pages/OrderPage.vue'
 import PricingPage from './pages/PricingPage.vue'
@@ -15,6 +16,7 @@ import { systemPages } from './data/system'
 
 const activePageId = ref('customers')
 const editingCustomerId = ref(null)
+const editingDeliveryId = ref(null)
 
 const pageComponents = {
   customers: CustomersPage,
@@ -22,6 +24,7 @@ const pageComponents = {
   orders: OrderPage,
   pricing: PricingPage,
   'delivery-areas': DeliveryAreasPage,
+  'delivery-list': DeliveryListPage,
   'delivery-planning': DeliveryPlanningPage,
   products: ProductsPage,
   categories: CategoriesPage,
@@ -50,6 +53,16 @@ function handlePageAction(action, payload = null) {
   if (action === 'close-customer-form') {
     editingCustomerId.value = null
     setPage('customers')
+  }
+
+  if (action === 'open-delivery-planning') {
+    editingDeliveryId.value = payload || null
+    setPage('delivery-planning')
+  }
+
+  if (action === 'close-delivery-planning') {
+    editingDeliveryId.value = null
+    setPage('delivery-list')
   }
 }
 </script>
@@ -127,8 +140,11 @@ function handlePageAction(action, payload = null) {
         <component
           :is="ActivePageComponent"
           :customer-id="editingCustomerId"
+          :delivery-id="editingDeliveryId"
           @open-customer-form="(id) => handlePageAction('open-customer-form', id)"
           @close="() => handlePageAction('close-customer-form')"
+          @open-delivery-planning="(id) => handlePageAction('open-delivery-planning', id)"
+          @close-delivery-planning="() => handlePageAction('close-delivery-planning')"
         />
       </main>
     </div>

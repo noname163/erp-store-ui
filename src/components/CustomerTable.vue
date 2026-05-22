@@ -71,15 +71,6 @@ const emit = defineEmits(['edit-customer', 'view-customer'])
         Showing <strong>{{ customers.length ? 1 : 0 }}</strong> to
         <strong>{{ customers.length }}</strong> of <strong>{{ total || customers.length }}</strong> customers
       </p>
-      <div class="pagination" aria-label="Pagination">
-        <BaseButton variant="ghost" icon="chevron_left" aria-label="Previous page" />
-        <button class="pagination__page pagination__page--active" type="button">1</button>
-        <button class="pagination__page" type="button">2</button>
-        <button class="pagination__page" type="button">3</button>
-        <span>...</span>
-        <button class="pagination__page" type="button">12</button>
-        <BaseButton variant="ghost" icon="chevron_right" aria-label="Next page" />
-      </div>
     </footer>
   </section>
 </template>
