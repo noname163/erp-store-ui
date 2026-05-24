@@ -7,6 +7,7 @@ import CustomersPage from './pages/CustomersPage.vue'
 import DeliveryAreasPage from './pages/DeliveryAreasPage.vue'
 import DeliveryListPage from './pages/DeliveryListPage.vue'
 import DeliveryPlanningPage from './pages/DeliveryPlanningPage.vue'
+import OrderListPage from './pages/OrderListPage.vue'
 import OrderPage from './pages/OrderPage.vue'
 import PricingPage from './pages/PricingPage.vue'
 import MaterialsPage from './pages/MaterialsPage.vue'
@@ -17,11 +18,13 @@ import { systemPages } from './data/system'
 const activePageId = ref('customers')
 const editingCustomerId = ref(null)
 const editingDeliveryId = ref(null)
+const editingOrderId = ref(null)
 
 const pageComponents = {
   customers: CustomersPage,
   'customer-form': CustomerFormPage,
-  orders: OrderPage,
+  orders: OrderListPage,
+  'order-form': OrderPage,
   pricing: PricingPage,
   'delivery-areas': DeliveryAreasPage,
   'delivery-list': DeliveryListPage,
@@ -63,6 +66,16 @@ function handlePageAction(action, payload = null) {
   if (action === 'close-delivery-planning') {
     editingDeliveryId.value = null
     setPage('delivery-list')
+  }
+
+  if (action === 'open-order-form') {
+    editingOrderId.value = payload || null
+    setPage('order-form')
+  }
+
+  if (action === 'close-order-form') {
+    editingOrderId.value = null
+    setPage('orders')
   }
 }
 </script>
@@ -141,10 +154,13 @@ function handlePageAction(action, payload = null) {
           :is="ActivePageComponent"
           :customer-id="editingCustomerId"
           :delivery-id="editingDeliveryId"
+          :order-id="editingOrderId"
           @open-customer-form="(id) => handlePageAction('open-customer-form', id)"
           @close="() => handlePageAction('close-customer-form')"
           @open-delivery-planning="(id) => handlePageAction('open-delivery-planning', id)"
           @close-delivery-planning="() => handlePageAction('close-delivery-planning')"
+          @open-order-form="(id) => handlePageAction('open-order-form', id)"
+          @close-order-form="() => handlePageAction('close-order-form')"
         />
       </main>
     </div>
