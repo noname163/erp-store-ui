@@ -91,7 +91,7 @@ async function manage(operation, payload) {
     <h1>Bread stops</h1>
     <p v-if="error" role="alert">{{ error }}</p><p v-if="message" role="status">{{ message }}</p>
     <fieldset :disabled="busy || !!pending">
-      <label>Vehicle trip <select v-model="trip" @change="action(chooseTrip)">
+      <label>Vehicle trip <select aria-label="Vehicle trip" v-model="trip" @change="action(chooseTrip)">
         <option value="">Select a trip</option>
         <option v-for="t in trips" :key="t.id" :value="t.id">{{ t.deliveryCode }} · {{ t.deliveryDate }}</option>
       </select></label>
@@ -99,7 +99,7 @@ async function manage(operation, payload) {
     <template v-if="trip">
       <form @submit.prevent="action(plan)">
         <fieldset :disabled="busy || !!pending"><legend>Plan customer stop</legend>
-          <label>Customer <select v-model="customer" required><option value="">Select customer</option>
+          <label>Customer <select aria-label="Customer" v-model="customer" required><option value="">Select customer</option>
             <option v-for="c in customers" :key="c.id" :value="c.id">{{ c.customerName }}</option>
           </select></label>
           <label>Assigned employee reference <input v-model.trim="employee" required maxlength="200"></label>
@@ -116,7 +116,7 @@ async function manage(operation, payload) {
       <form v-if="detail.canConfirm && selected.status === 'DRAFT'" @submit.prevent="action(confirm)">
         <fieldset :disabled="busy || !!pending"><legend>Delivered products</legend>
           <div v-for="(i,n) in items" :key="n" class="row">
-            <label>Product <select v-model="i.productId" required><option value="">Select product</option>
+            <label>Product <select aria-label="Product" v-model="i.productId" required><option value="">Select product</option>
               <option v-for="p in products" :key="p.id" :value="p.id">{{ p.productName }}</option>
             </select></label>
             <label>Delivered <input v-model="i.deliveredQty" required type="number" min="0" step=".001"></label>
@@ -128,7 +128,7 @@ async function manage(operation, payload) {
         </fieldset>
         <fieldset :disabled="busy || !!pending"><legend>Money received</legend>
           <div v-for="(p,n) in payments" :key="n" class="row">
-            <label>Method <select v-model="p.method"><option>CASH</option><option>BANK_TRANSFER</option><option>CARD</option></select></label>
+            <label>Method <select aria-label="Method" v-model="p.method"><option>CASH</option><option>BANK_TRANSFER</option><option>CARD</option></select></label>
             <label>Amount <input v-model="p.amount" type="number" min=".01" step=".01" required></label>
             <button type="button" @click="payments.splice(n,1)">Remove payment</button>
           </div>
@@ -148,7 +148,7 @@ async function manage(operation, payload) {
         </form>
         <form v-if="detail.canManage" @submit.prevent="action(() => manage('price', {version:selected.version,productId:correctedProduct,unitPriceSnapshot:correctedPrice,reason:correctionReason}))">
           <fieldset :disabled="busy"><legend>Correct recorded price</legend>
-            <label>Confirmed product <select v-model="correctedProduct" required><option value="">Select product</option><option v-for="i in detail.items" :key="i.product_id" :value="i.product_id">{{ name(i.product_id) }}</option></select></label>
+            <label>Confirmed product <select aria-label="Confirmed product" v-model="correctedProduct" required><option value="">Select product</option><option v-for="i in detail.items" :key="i.product_id" :value="i.product_id">{{ name(i.product_id) }}</option></select></label>
             <label>Corrected price <input v-model="correctedPrice" type="number" min="0" step=".01" required></label>
             <label>Correction reason <input v-model.trim="correctionReason" required></label><button>Save price correction</button>
           </fieldset>
