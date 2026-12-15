@@ -20,6 +20,7 @@ export const systemPages = [
   { id: 'pricing', label: 'Pricing', icon: 'payments', mobileIcon: 'payments', section: 'Sales' },
   { id: 'delivery-areas', label: 'Delivery Areas', icon: 'map', mobileIcon: 'route', section: 'Operations' },
   { id: 'delivery-list', label: 'Deliveries', icon: 'local_shipping', mobileIcon: 'local_shipping', section: 'Operations' },
+  { id: 'bread-stops', label: 'Bread stops', icon: 'local_shipping', mobileIcon: 'local_shipping', section: 'Operations' },
   { id: 'delivery-planning', label: 'Delivery Planning', icon: 'local_shipping', mobileIcon: 'local_shipping', section: 'Operations', hidden: true },
   { id: 'products', label: 'Products', icon: 'inventory_2', mobileIcon: 'inventory_2', section: 'Inventory' },
   { id: 'categories', label: 'Categories', icon: 'category', mobileIcon: 'category', section: 'Inventory' },
