@@ -17,10 +17,14 @@ with sync_playwright() as playwright:
         expect(page.get_by_role("status")).to_have_text("Stop planned.")
         row = page.get_by_role("button", name="DRAFT")
         expect(row).to_have_count(1)
+        page.get_by_label("Route name").fill("Fixture route")
+        page.get_by_role("button", name="Save trip details").click()
+        expect(page.get_by_role("status")).to_have_text("Trip updated.")
         page.reload(wait_until="domcontentloaded")
         page.locator(".sidebar__nav").get_by_role("button", name="Bread stops").click()
         page.get_by_label("Vehicle trip").select_option("1")
         expect(row).to_have_count(1)
+        expect(page.get_by_label("Route name")).to_have_value("Fixture route")
         row.click()
         expect(page.locator("article h2")).to_contain_text("#1")
     elif role == "driver":
@@ -49,6 +53,7 @@ with sync_playwright() as playwright:
         page.get_by_label("Correction reason").fill("Correct sale price")
         page.get_by_role("button", name="Save price correction").click()
         expect(page.get_by_text("PAID · NOT_REQUIRED")).to_be_visible()
+        expect(page.get_by_text("Correct sale price", exact=False)).to_be_visible()
     else:
         raise ValueError("Unknown fixture role")
     print(f"PASS Chromium {role}: real UI + API + PostgreSQL")

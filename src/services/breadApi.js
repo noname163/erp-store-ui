@@ -1,8 +1,8 @@
 const root = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/$/, '')
 
-export async function breadRequest(path, body) {
+export async function breadRequest(path, body, method = body === undefined ? 'GET' : 'POST') {
   const response = await fetch(root + '/api/v1/deliveries' + path, {
-    method: body === undefined ? 'GET' : 'POST',
+    method,
     credentials: 'same-origin',
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),

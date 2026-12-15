@@ -23,6 +23,7 @@ VITE_API_BASE_URL=http://127.0.0.1:18188 npm run build
 cd "$be"
 mvn -B -ntp test-compile dependency:build-classpath "-Dmdep.outputFile=$tmp/classpath"
 for role in planner driver manager; do
+  : >"$tmp/server.log"
   java -cp "target/test-classes:target/classes:$(cat "$tmp/classpath")" com.erpstore.bread.BreadBrowserFixture "$role" "$ui/dist" >"$tmp/server.log" 2>&1 &
   pid=$!
   for _ in {1..60}; do

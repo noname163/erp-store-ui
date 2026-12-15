@@ -5,6 +5,7 @@ import { breadRequest } from '../services/breadApi'
 
 const trips = ref([]), customers = ref([]), products = ref([])
 const trip = ref(''), stops = ref([]), selected = ref(null), detail = ref(null)
+const tripPlan = ref(null)
 const customer = ref(''), employee = ref(''), date = ref('')
 const items = ref([]), payments = ref([]), reason = ref(''), note = ref('')
 const correctedProduct = ref(''), correctedPrice = ref(''), correctionReason = ref('')
@@ -40,7 +41,20 @@ async function chooseTrip() {
   detail.value = null
   stops.value = []
   date.value = trips.value.find(t => t.id === trip.value)?.deliveryDate || ''
-  if (trip.value) await refresh()
+  tripPlan.value = null
+  if (trip.value) {
+    await refresh()
+    tripPlan.value = await breadRequest('/trips/' + trip.value)
+  }
+}
+async function editTrip() {
+  const plan = tripPlan.value.plan
+  await breadRequest('/trips/' + trip.value, {
+    revision: plan.planning_revision, routeName: plan.route_name,
+    destinationNote: plan.destination_note, note: plan.note,
+  }, 'PATCH')
+  tripPlan.value = await breadRequest('/trips/' + trip.value)
+  message.value = 'Trip updated.'
 }
 async function select(stop) {
   detail.value = null
@@ -97,6 +111,14 @@ async function manage(operation, payload) {
       </select></label>
     </fieldset>
     <template v-if="trip">
+      <form v-if="tripPlan?.canEdit" @submit.prevent="action(editTrip)">
+        <fieldset :disabled="busy || !!pending"><legend>Trip details</legend>
+          <label>Route name <input v-model="tripPlan.plan.route_name" maxlength="100"></label>
+          <label>Destination note <input v-model="tripPlan.plan.destination_note"></label>
+          <label>Trip note <input v-model="tripPlan.plan.note"></label>
+          <button>Save trip details</button>
+        </fieldset>
+      </form>
       <form @submit.prevent="action(plan)">
         <fieldset :disabled="busy || !!pending"><legend>Plan customer stop</legend>
           <label>Customer <select aria-label="Customer" v-model="customer" required><option value="">Select customer</option>
@@ -153,6 +175,9 @@ async function manage(operation, payload) {
             <label>Correction reason <input v-model.trim="correctionReason" required></label><button>Save price correction</button>
           </fieldset>
         </form>
+        <section v-if="detail.priceHistory.length"><h3>Price corrections</h3>
+          <ul><li v-for="h in detail.priceHistory" :key="h.version_after">{{ h.change_reason }} · {{ h.changed_by_actor }} · v{{ h.version_before }} → v{{ h.version_after }}</li></ul>
+        </section>
       </template>
     </article>
   </section>
