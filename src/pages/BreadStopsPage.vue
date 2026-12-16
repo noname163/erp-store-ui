@@ -176,12 +176,13 @@ async function manage(operation, payload) {
         <button :disabled="busy">{{ pending ? 'Retry confirmation' : 'Confirm stop' }}</button>
       </form>
       <template v-if="selected.status === 'CONFIRMED'">
-        <p>{{ selected.payment_status }} · {{ selected.review_status }}</p>
+        <p v-if="!detail.reviewSnapshot.length">{{ selected.payment_status }} · {{ selected.review_status }}</p>
         <p v-if="!detail.reviewSnapshot.length">Sales {{ selected.sales_amount }} · Received {{ selected.paid_amount }} · Difference {{ selected.difference_amount }}</p>
         <ul><li v-for="i in detail.items" :key="i.product_id">{{ name(i.product_id) }} · {{ i.sold_quantity }} × {{ i.unit_price_snapshot }} = {{ i.line_amount }}</li></ul>
         <ul><li v-for="(p,n) in detail.payments" :key="n">{{ p.payment_method }} · {{ p.amount }}</li></ul>
         <section v-for="r in detail.reviewSnapshot" :key="r.reconciliation_version">
           <h3>Reconciliation v{{ r.reconciliation_version }}</h3>
+          <p>{{ r.payment_status }} · {{ r.review_status }}</p>
           <p>{{ r.reason_source === 'CONFIRMATION' ? 'Confirmation reason' : 'Price correction reason' }}: {{ r.discrepancy_reason }}</p>
           <p>Sales {{ r.sales_amount }} · Received {{ r.paid_amount }} · Difference {{ r.difference_amount }}</p>
           <p v-if="r.review_note">Manager note: {{ r.review_note }}</p>

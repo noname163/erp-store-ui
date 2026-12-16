@@ -26,11 +26,14 @@ for role in planner driver manager; do
   : >"$tmp/server.log"
   java -cp "target/test-classes:target/classes:$(cat "$tmp/classpath")" com.erpstore.bread.BreadBrowserFixture "$role" "$ui/dist" >"$tmp/server.log" 2>&1 &
   pid=$!
-  for _ in {1..60}; do
+  for _ in {1..180}; do
     if grep -q 'Started BreadBrowserFixture' "$tmp/server.log"; then break; fi
     if ! kill -0 "$pid"; then cat "$tmp/server.log"; exit 1; fi
     sleep 1
   done
+  if ! grep -q 'Started BreadBrowserFixture' "$tmp/server.log"; then
+    tail -40 "$tmp/server.log"; exit 1
+  fi
   python "$ui/tests/bread_browser.py" "$role"
   kill "$pid"
   wait "$pid" || true
