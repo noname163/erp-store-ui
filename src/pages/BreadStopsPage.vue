@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { customerApi, deliveryApi, productApi } from '../services/storeApi'
+import { savedPlan, beginPlan, finishPlan } from '../services/stopPlanAttempt'
 import { breadRequest } from '../services/breadApi'
 
 const trips = ref([]), customers = ref([]), products = ref([])
@@ -10,6 +11,7 @@ const customer = ref(''), employee = ref(''), date = ref('')
 const items = ref([]), payments = ref([]), reason = ref(''), note = ref('')
 const correctedProduct = ref(''), correctedPrice = ref(''), correctionReason = ref('')
 const busy = ref(false), error = ref(''), message = ref(''), pending = ref(null)
+const planAttempt = ref(savedPlan(sessionStorage))
 const newItem = () => ({ productId: '', deliveredQty: '', exchangedQty: '0', returnedQty: '0' })
 const name = id => products.value.find(p => p.id === id)?.productName || String(id)
 async function action(fn) {
@@ -17,7 +19,7 @@ async function action(fn) {
   busy.value = true
   error.value = ''
   message.value = ''
-  try { await fn() } catch (e) { error.value = e.message }
+  try { await fn() } catch (e) { error.value = e.message === 'PRICE_NOT_FOUND' ? 'No price is effective on the delivery date. The stop remains in draft.' : e.message }
   finally { busy.value = false }
 }
 async function catalog(api) {
@@ -65,10 +67,23 @@ async function select(stop) {
   reason.value = note.value = correctedProduct.value = correctedPrice.value = correctionReason.value = ''
 }
 async function plan() {
-  const result = await breadRequest('', {
+  planAttempt.value = beginPlan(sessionStorage, {
     tripId: trip.value, customerId: customer.value, employeeRef: employee.value, deliveryDate: date.value,
   })
-  await refresh()
+  let result
+  try {
+    result = await breadRequest('', planAttempt.value)
+  } catch (e) {
+    if ([400, 403, 409].includes(e.status)) {
+      finishPlan(sessionStorage)
+      planAttempt.value = null
+    }
+    throw e
+  }
+  trip.value = planAttempt.value.tripId
+  planAttempt.value = null
+  finishPlan(sessionStorage)
+  await chooseTrip()
   await select(stops.value.find(s => s.id === result.deliveryId))
   message.value = 'Stop planned.'
 }
@@ -110,6 +125,7 @@ async function manage(operation, payload) {
         <option v-for="t in trips" :key="t.id" :value="t.id">{{ t.deliveryCode }} · {{ t.deliveryDate }}</option>
       </select></label>
     </fieldset>
+    <button v-if="planAttempt" :disabled="busy" @click="action(plan)">Retry saved stop plan</button>
     <template v-if="trip">
       <form v-if="tripPlan?.canEdit" @submit.prevent="action(editTrip)">
         <fieldset :disabled="busy || !!pending"><legend>Trip details</legend>
@@ -120,7 +136,7 @@ async function manage(operation, payload) {
         </fieldset>
       </form>
       <form @submit.prevent="action(plan)">
-        <fieldset :disabled="busy || !!pending"><legend>Plan customer stop</legend>
+        <fieldset :disabled="busy || !!pending || !!planAttempt"><legend>Plan customer stop</legend>
           <label>Customer <select aria-label="Customer" v-model="customer" required><option value="">Select customer</option>
             <option v-for="c in customers" :key="c.id" :value="c.id">{{ c.customerName }}</option>
           </select></label>
@@ -161,11 +177,17 @@ async function manage(operation, payload) {
       </form>
       <template v-if="selected.status === 'CONFIRMED'">
         <p>{{ selected.payment_status }} · {{ selected.review_status }}</p>
-        <p>Sales {{ selected.sales_amount }} · Received {{ selected.paid_amount }} · Difference {{ selected.difference_amount }}</p>
+        <p v-if="!detail.reviewSnapshot.length">Sales {{ selected.sales_amount }} · Received {{ selected.paid_amount }} · Difference {{ selected.difference_amount }}</p>
         <ul><li v-for="i in detail.items" :key="i.product_id">{{ name(i.product_id) }} · {{ i.sold_quantity }} × {{ i.unit_price_snapshot }} = {{ i.line_amount }}</li></ul>
         <ul><li v-for="(p,n) in detail.payments" :key="n">{{ p.payment_method }} · {{ p.amount }}</li></ul>
-        <form v-if="detail.canManage && selected.review_status === 'PENDING_REVIEW'"
-          @submit.prevent="action(() => manage('approve', {reconciliationVersion:selected.reconciliation_version, note}))">
+        <section v-for="r in detail.reviewSnapshot" :key="r.reconciliation_version">
+          <h3>Reconciliation v{{ r.reconciliation_version }}</h3>
+          <p>{{ r.reason_source === 'CONFIRMATION' ? 'Confirmation reason' : 'Price correction reason' }}: {{ r.discrepancy_reason }}</p>
+          <p>Sales {{ r.sales_amount }} · Received {{ r.paid_amount }} · Difference {{ r.difference_amount }}</p>
+          <p v-if="r.review_note">Manager note: {{ r.review_note }}</p>
+        </section>
+        <form v-if="detail.reviewSnapshot[0]?.review_status === 'PENDING_REVIEW'"
+          @submit.prevent="action(() => manage('approve', {reconciliationVersion:detail.reviewSnapshot[0].reconciliation_version, note}))">
           <fieldset :disabled="busy"><legend>Discrepancy review</legend><label>Review note <input v-model="note"></label><button>Approve discrepancy</button></fieldset>
         </form>
         <form v-if="detail.canManage" @submit.prevent="action(() => manage('price', {version:selected.version,productId:correctedProduct,unitPriceSnapshot:correctedPrice,reason:correctionReason}))">
