@@ -4,6 +4,7 @@ import BaseButton from './components/BaseButton.vue'
 import IconSymbol from './components/IconSymbol.vue'
 import CustomerFormPage from './pages/CustomerFormPage.vue'
 import CustomersPage from './pages/CustomersPage.vue'
+import BreadStopsPage from './pages/BreadStopsPage.vue'
 import DeliveryAreasPage from './pages/DeliveryAreasPage.vue'
 import DeliveryListPage from './pages/DeliveryListPage.vue'
 import DeliveryPlanningPage from './pages/DeliveryPlanningPage.vue'
@@ -28,6 +29,7 @@ const pageComponents = {
   pricing: PricingPage,
   'delivery-areas': DeliveryAreasPage,
   'delivery-list': DeliveryListPage,
+  'bread-stops': BreadStopsPage,
   'delivery-planning': DeliveryPlanningPage,
   products: ProductsPage,
   categories: CategoriesPage,
@@ -38,7 +40,7 @@ const activePage = computed(() => systemPages.find((page) => page.id === activeP
 const ActivePageComponent = computed(() => pageComponents[activePage.value.id])
 const visiblePages = computed(() => systemPages.filter((page) => !page.hidden))
 const mobilePages = computed(() =>
-  ['customers', 'products', 'materials', 'orders', 'pricing'].map((id) =>
+  ['customers', 'products', 'materials', 'orders', 'pricing', 'bread-stops'].map((id) =>
     systemPages.find((page) => page.id === id),
   ),
 )

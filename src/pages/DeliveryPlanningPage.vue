@@ -56,6 +56,7 @@ const deliveryForm = ref({
 const loadPlanForm = ref({
   productId: '',
   plannedLoadQuantity: '1',
+    actualLoadedQuantity: '',
   note: '',
 })
 
@@ -153,7 +154,8 @@ async function loadDelivery(id) {
       product: getProductName(item),
       plannedLoadQuantity: String(item.plannedLoadQuantity || ''),
       plannedQty: String(item.plannedLoadQuantity || ''),
-      actualLoaded: '-',
+      actualLoaded: item.actualLoadedQuantity ?? '—',
+      actualLoadedQuantity: item.actualLoadedQuantity,
       note: item.note || '',
     }))
 
@@ -247,6 +249,7 @@ function resetLoadPlanForm() {
   loadPlanForm.value = {
     productId: '',
     plannedLoadQuantity: '1',
+    actualLoadedQuantity: '',
     note: '',
   }
 }
@@ -281,7 +284,8 @@ function addProductLoad() {
     product: getOptionLabel(productOptions.value, loadPlanForm.value.productId),
     plannedLoadQuantity: loadPlanForm.value.plannedLoadQuantity,
     plannedQty: loadPlanForm.value.plannedLoadQuantity,
-    actualLoaded: '-',
+    actualLoaded: loadPlanForm.value.actualLoadedQuantity || '—',
+    actualLoadedQuantity: loadPlanForm.value.actualLoadedQuantity,
     note: loadPlanForm.value.note,
   })
   resetLoadPlanForm()
@@ -346,6 +350,7 @@ async function submitDelivery() {
       loadPlans: loadPlans.value.map((item) => ({
         productId: Number(item.productId),
         plannedLoadQuantity: Number(item.plannedLoadQuantity),
+        actualLoadedQuantity: toOptionalNumber(item.actualLoadedQuantity),
         note: item.note || undefined,
       })),
       allocations: allocations.value.map((allocation) => ({
@@ -448,6 +453,7 @@ onMounted(async () => {
         <div class="form-grid">
           <FormField v-model="loadPlanForm.productId" label="Product" type="select" :options="productOptions" />
           <FormField v-model="loadPlanForm.plannedLoadQuantity" label="Planned Quantity" type="number" placeholder="120" />
+          <FormField v-model="loadPlanForm.actualLoadedQuantity" label="Actual loaded quantity" type="number" />
         </div>
         <DataTable
           :columns="loadColumns"
