@@ -9,6 +9,7 @@ const trip = ref(''), stops = ref([]), selected = ref(null), detail = ref(null)
 const tripPlan = ref(null)
 const customer = ref(''), employee = ref(''), date = ref('')
 const items = ref([]), payments = ref([]), reason = ref(''), note = ref('')
+const rejectionReason = ref('')
 const correctedProduct = ref(''), correctedPrice = ref(''), correctionReason = ref('')
 const busy = ref(false), error = ref(''), message = ref(''), pending = ref(null)
 const planAttempt = ref(savedPlan(sessionStorage))
@@ -62,6 +63,7 @@ async function select(stop) {
   detail.value = null
   selected.value = stop
   detail.value = await breadRequest('/' + stop.id)
+  rejectionReason.value = ''
   items.value = [newItem()]
   payments.value = []
   reason.value = note.value = correctedProduct.value = correctedPrice.value = correctionReason.value = ''
@@ -185,11 +187,15 @@ async function manage(operation, payload) {
           <p>{{ r.payment_status }} · {{ r.review_status }}</p>
           <p>{{ r.reason_source === 'CONFIRMATION' ? 'Confirmation reason' : 'Price correction reason' }}: {{ r.discrepancy_reason }}</p>
           <p>Sales {{ r.sales_amount }} · Received {{ r.paid_amount }} · Difference {{ r.difference_amount }}</p>
-          <p v-if="r.review_note">Manager note: {{ r.review_note }}</p>
+          <p v-if="r.review_note">{{ r.review_status === 'REJECTED' ? 'Rejection reason' : 'Manager note' }}: {{ r.review_note }}</p>
         </section>
         <form v-if="detail.reviewSnapshot[0]?.review_status === 'PENDING_REVIEW'"
           @submit.prevent="action(() => manage('approve', {reconciliationVersion:detail.reviewSnapshot[0].reconciliation_version, note}))">
           <fieldset :disabled="busy"><legend>Discrepancy review</legend><label>Review note <input v-model="note"></label><button>Approve discrepancy</button></fieldset>
+        </form>
+        <form v-if="detail.canManage && detail.reviewSnapshot[0]?.review_status === 'PENDING_REVIEW'"
+          @submit.prevent="action(() => manage('reject', {reconciliationVersion:detail.reviewSnapshot[0].reconciliation_version, reason:rejectionReason}))">
+          <fieldset :disabled="busy"><label>Rejection reason <input v-model.trim="rejectionReason" required></label><button>Reject discrepancy</button></fieldset>
         </form>
         <form v-if="detail.canManage" @submit.prevent="action(() => manage('price', {version:selected.version,productId:correctedProduct,unitPriceSnapshot:correctedPrice,reason:correctionReason}))">
           <fieldset :disabled="busy"><legend>Correct recorded price</legend>
