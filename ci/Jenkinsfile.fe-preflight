@@ -71,7 +71,11 @@ class EntryPoints(HTMLParser):
             self.modules += 1
             self.assets.append((attrs.get("src", ""), ".js"))
         if tag == "link" and "stylesheet" in attrs.get("rel", "").split():
-            self.assets.append((attrs.get("href", ""), ".css"))
+            href = attrs.get("href", "")
+            font_uri = urlsplit(href)
+            if font_uri.scheme == "https" and font_uri.netloc == "fonts.googleapis.com":
+                return  # External font styles are not packaged or fetched by preflight.
+            self.assets.append((href, ".css"))
 
 
 def validate(files, read):
