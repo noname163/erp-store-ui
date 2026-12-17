@@ -19,7 +19,7 @@ pipeline {
             error('RUN_ID and the full lowercase COMMIT_SHA are required.')
           }
         }
-        withCredentials([string(credentialsId: 'ERP_store_FE_actions_read', variable: 'GH_FE_TOKEN')]) {
+        withCredentials([string(credentialsId: 'ERP_project', variable: 'GH_FE_TOKEN')]) {
           sh '''#!/bin/bash
 set -euo pipefail
 umask 077
