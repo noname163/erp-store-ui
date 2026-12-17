@@ -1,11 +1,7 @@
-const DEFAULT_API_BASE_URL = 'http://localhost:8080'
-
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, '')
-const apiUsername = import.meta.env.VITE_API_USERNAME || ''
-const apiPassword = import.meta.env.VITE_API_PASSWORD || ''
+import { apiUrl, readJson } from './apiTransport'
 
 function buildUrl(path, query) {
-  const url = new URL(`${apiBaseUrl}${path}`)
+  const url = apiUrl(path)
 
   Object.entries(query || {}).forEach(([key, value]) => {
     if (value === undefined || value === null || value === '') return
@@ -22,18 +18,19 @@ function buildUrl(path, query) {
 }
 
 async function parseResponse(response) {
-  const text = await response.text()
-  const body = text ? JSON.parse(text) : null
+  const body = await readJson(response)
 
   if (!response.ok) {
     const message = body?.message || body?.error || `Request failed with status ${response.status}`
-    throw new Error(message)
+    const error = new Error(message)
+    error.status = response.status
+    throw error
   }
 
   return body
 }
 
-export async function apiRequest(path, { method = 'GET', query, body } = {}) {
+export async function apiRequest(path, { method = 'GET', query, body, signal } = {}) {
   const headers = {
     Accept: 'application/json',
   }
@@ -42,12 +39,10 @@ export async function apiRequest(path, { method = 'GET', query, body } = {}) {
     headers['Content-Type'] = 'application/json'
   }
 
-  if (apiUsername || apiPassword) {
-    headers.Authorization = `Basic ${btoa(`${apiUsername}:${apiPassword}`)}`
-  }
-
   const response = await fetch(buildUrl(path, query), {
     method,
+    signal,
+    credentials: 'same-origin',
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })

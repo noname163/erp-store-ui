@@ -1,0 +1,35 @@
+name: Same-origin browser review
+on:
+  pull_request:
+    branches: [review/bread-delivery-mvp]
+    paths:
+      - 'src/services/**'
+      - 'tests/same_origin_browser.py'
+      - '.github/workflows/same-origin-browser.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test tests/*.test.js
+      - name: Build and identify the package under test
+        run: |
+          npm run build
+          sha256sum dist/index.html dist/assets/*.js
+      - name: Exercise packaged UI through the isolated test proxy
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          python tests/same_origin_browser.py
