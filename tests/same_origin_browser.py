@@ -1,6 +1,8 @@
 """Serve dist unchanged through a loopback proxy and exercise both clients from the menu."""
 import json
 import os
+import re
+import ssl
 from contextlib import contextmanager
 from functools import partial
 from http.client import HTTPConnection
@@ -13,8 +15,12 @@ from playwright.sync_api import expect, sync_playwright
 
 
 @contextmanager
-def serve(handler):
+def serve(handler, tls=None):
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        if tls:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(tls / "server.pem", tls / "server.key")
+            server.socket = context.wrap_socket(server.socket, server_side=True)
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -70,6 +76,14 @@ def check(browser, origin, failure=None, message=None):
     Fixture.seen.clear()
     page = browser.new_page()
     origins = set()
+    assets = set()
+
+    def asset(response):
+        path = urlsplit(response.url).path
+        if response.status == 200 and re.fullmatch(r"/assets/[^/]+-[\w-]{8,}\.(css|js)", path):
+            assets.add(path)
+
+    page.on("response", asset)
     def isolate(route):
         target = urlsplit(route.request.url)
         if route.request.resource_type in ("xhr", "fetch"):
@@ -88,6 +102,9 @@ def check(browser, origin, failure=None, message=None):
             expect(page.get_by_role("alert")).to_have_text(message)
         else:
             expect(page.get_by_role("button", name="Fixture stop")).to_be_visible()
+            for suffix in (".js", ".css"):
+                assert any(path.endswith(suffix) for path in assets), assets
+            print("Loaded", *sorted(assets))
             assert any(path == "/api/v1/deliveries?tripId=17" for path, _ in Fixture.seen)
             assert any(path.startswith("/api/store/deliveries?") and
                        parse_qs(urlsplit(path).query) == {"page": ["0"], "size": ["100"]}
@@ -104,9 +121,13 @@ if __name__ == "__main__":
     assert (dist / "index.html").is_file(), "Build the UI before running this test"
     with serve(Fixture) as upstream_port:
         Proxy.upstream_port = upstream_port
-        with serve(partial(Proxy, directory=str(dist))) as port, sync_playwright() as playwright:
-            browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
-            origin = f"http://127.0.0.1:{port}"
+        tls = Path(os.environ["BREAD_TEST_TLS"]) if "BREAD_TEST_TLS" in os.environ else None
+        browser_env = dict(os.environ)
+        if tls:
+            browser_env["HOME"] = str(tls / "browser")
+        with serve(partial(Proxy, directory=str(dist)), tls) as port, sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"), env=browser_env)
+            origin = f"{'https' if tls else 'http'}://127.0.0.1:{port}"
             check(browser, origin)
             for path in ("/api/store/deliveries", "/api/v1/deliveries"):
                 for status, msg in ((401, "Authentication required"), (403, "Forbidden")):

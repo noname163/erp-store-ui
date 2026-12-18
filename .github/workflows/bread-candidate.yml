@@ -1,0 +1,64 @@
+name: Bread UI candidate replay
+on:
+  pull_request:
+    branches: [review/bread-same-origin]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      checksum: ${{ steps.bundle.outputs.checksum }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - id: bundle
+        run: |
+          tar czf candidate.tar.gz dist
+          digest=$(sha256sum candidate.tar.gz | cut -d' ' -f1)
+          echo "Bundle SHA-256: $digest"
+          echo "checksum=$digest" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: bread-ui-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: candidate.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  browser:
+    needs: package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          path: downloaded
+          merge-multiple: true
+      - name: Verify package checksum before extraction
+        env:
+          BUNDLE_HASH: ${{ needs.package.outputs.checksum }}
+        run: |
+          echo "$BUNDLE_HASH  downloaded/candidate.tar.gz" | sha256sum -c -
+          tar xzf downloaded/candidate.tar.gz
+      - name: Open the downloaded package over trusted loopback HTTPS
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libnss3-tools
+          python3 -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          tests/candidate_tls.sh
