@@ -51,7 +51,7 @@ def main():
         nav = page.locator(".sidebar__nav")
         nav.get_by_role("button", name="Deliveries", exact=True).click()
         page.get_by_role("button", name="Edit 1", exact=True).click()
-        expect(page.get_by_placeholder("DLV-2026-001")).to_have_value("DEL-2026-0001")
+        expect(page.get_by_role("textbox", name="Delivery Code", exact=True)).to_have_value("DEL-2026-0001")
         before = snapshot()
         assert before[0] and before[1] and before[2], "expected seeded stop and histories"
         url = origin + "/api/store/deliveries/1"
