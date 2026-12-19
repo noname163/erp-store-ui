@@ -55,6 +55,13 @@ def main():
         before = snapshot()
         assert before[0] and before[1] and before[2], "expected seeded stop and histories"
         url = origin + "/api/store/deliveries/1"
+        if fixed:
+            page.route(url, lambda r: r.fulfill(status=409, content_type="application/json",
+                body='{"message":"Different write conflict"}'))
+            page.get_by_role("button", name="Save Plan").click()
+            expect(page.get_by_text("Different write conflict")).to_be_visible()
+            expect(page.get_by_role("button", name="Open this trip in Bread stops")).to_have_count(0)
+            page.unroute(url)
         with page.expect_response(lambda r: r.url == url and r.request.method == "PUT") as result:
             page.get_by_role("button", name="Save Plan").click()
         assert result.value.status == 409, result.value.text()

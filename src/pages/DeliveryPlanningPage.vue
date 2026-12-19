@@ -379,7 +379,8 @@ async function submitDelivery() {
     }
   } catch (error) {
     errorMessage.value = error.message
-    if (isEditMode.value && error.status === 409) {
+    const replacementConflict = error.message === 'Conflict' || error.message === 'Trip is linked to bread stops'
+    if (isEditMode.value && error.status === 409 && replacementConflict) {
       // Spring omits the guard reason in its standard 409 response. Confirm the link
       // via the scoped read before offering navigation to this persisted trip.
       try {
