@@ -18,6 +18,7 @@ import { systemPages } from './data/system'
 
 const activePageId = ref('customers')
 const editingCustomerId = ref(null)
+const breadTripId = ref(null)
 const editingDeliveryId = ref(null)
 const editingOrderId = ref(null)
 
@@ -45,7 +46,8 @@ const mobilePages = computed(() =>
   ),
 )
 
-function setPage(pageId) {
+function setPage(pageId, tripId = null) {
+  breadTripId.value = tripId
   activePageId.value = pageId
 }
 
@@ -155,6 +157,8 @@ function handlePageAction(action, payload = null) {
         <component
           :is="ActivePageComponent"
           :customer-id="editingCustomerId"
+          :initial-trip-id="breadTripId"
+          @open-bread-trip="(id) => setPage('bread-stops', id)"
           :delivery-id="editingDeliveryId"
           :order-id="editingOrderId"
           @open-customer-form="(id) => handlePageAction('open-customer-form', id)"

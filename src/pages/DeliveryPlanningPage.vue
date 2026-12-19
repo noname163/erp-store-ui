@@ -4,6 +4,7 @@ import BaseButton from '../components/BaseButton.vue'
 import DataTable from '../components/DataTable.vue'
 import FormField from '../components/FormField.vue'
 import PageHeader from '../components/PageHeader.vue'
+import { breadRequest } from '../services/breadApi'
 import { customerApi, deliveryApi, deliveryAreaApi, productApi, vehicleApi } from '../services/storeApi'
 
 const props = defineProps({
@@ -13,7 +14,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['close-delivery-planning'])
+const emit = defineEmits(['close-delivery-planning', 'open-bread-trip'])
 
 const loadColumns = [
   { key: 'product', label: 'Product', type: 'strong' },
@@ -33,6 +34,7 @@ const allocationColumns = [
 
 const isSaving = ref(false)
 const errorMessage = ref('')
+const linkedTrip = ref(null)
 const successMessage = ref('')
 const customerOptions = ref([{ value: '', label: 'Select Customer...' }])
 const productOptions = ref([{ value: '', label: 'Select Product...' }])
@@ -331,6 +333,7 @@ function removeAllocation(row) {
 }
 
 async function submitDelivery() {
+  linkedTrip.value = null
   isSaving.value = true
   errorMessage.value = ''
   successMessage.value = ''
@@ -376,6 +379,16 @@ async function submitDelivery() {
     }
   } catch (error) {
     errorMessage.value = error.message
+    if (isEditMode.value && error.status === 409) {
+      // Spring omits the guard reason in its standard 409 response. Confirm the link
+      // via the scoped read before offering navigation to this persisted trip.
+      try {
+        const stops = await breadRequest('?tripId=' + encodeURIComponent(props.deliveryId))
+        if (Array.isArray(stops) && stops.length) linkedTrip.value = props.deliveryId
+      } catch {
+        // Keep the original save error if the scoped read is unavailable or denied.
+      }
+    }
   } finally {
     isSaving.value = false
   }
@@ -429,6 +442,9 @@ onMounted(async () => {
     }"
   />
 
+  <button v-if="linkedTrip" type="button" @click="emit('open-bread-trip', linkedTrip)">
+    Open this trip in Bread stops
+  </button>
   <p v-if="errorMessage" class="feedback-message feedback-message--error">{{ errorMessage }}</p>
   <p v-else-if="successMessage" class="feedback-message feedback-message--success">{{ successMessage }}</p>
 

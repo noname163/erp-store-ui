@@ -4,6 +4,7 @@ import { customerApi, deliveryApi, productApi } from '../services/storeApi'
 import { savedPlan, beginPlan, finishPlan } from '../services/stopPlanAttempt'
 import { breadRequest } from '../services/breadApi'
 
+const props = defineProps({ initialTripId: Number })
 const trips = ref([]), customers = ref([]), products = ref([])
 const trip = ref(''), stops = ref([]), selected = ref(null), detail = ref(null)
 const tripPlan = ref(null)
@@ -35,6 +36,10 @@ onMounted(() => action(async () => {
   ;[trips.value, customers.value, products.value] = await Promise.all([
     catalog(deliveryApi), catalog(customerApi), catalog(productApi),
   ])
+  if (props.initialTripId && trips.value.some(t => t.id === props.initialTripId)) {
+    trip.value = props.initialTripId
+    await chooseTrip()
+  }
 }))
 async function refresh() {
   stops.value = await breadRequest('?tripId=' + encodeURIComponent(trip.value))

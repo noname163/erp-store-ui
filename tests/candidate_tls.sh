@@ -15,4 +15,4 @@ openssl x509 -req -days 1 -in "$tls/server.csr" -CA "$tls/ca.pem" -CAkey "$tls/c
 mkdir -p "$tls/browser/.pki/nssdb"
 certutil -N --empty-password -d "sql:$tls/browser/.pki/nssdb"
 certutil -A -n candidate-ca -t 'C,,' -d "sql:$tls/browser/.pki/nssdb" -i "$tls/ca.pem"
-BREAD_TEST_TLS="$tls" python tests/same_origin_browser.py
+BREAD_TEST_TLS="$tls" python "${1:-tests/same_origin_browser.py}"
